@@ -18,6 +18,8 @@ import { useLanguage } from '@/lib/LanguageContext';
 import { listByOrg } from '@/lib/orgScope';
 import { useProfile } from '@/lib/ProfileContext';
 import { effectiveRate, effectiveRpm, effectiveProfit } from '@/lib/loadRate';
+import { weekRange, inRange } from '@/lib/loadPeriods';
+import { costConfigForProfile } from '@/lib/costConfigProfile';
 import { Skeleton } from '@/components/ui/skeleton';
 
 // "-$2,379" en vez de "$-2,379": Intl pone el signo antes del símbolo.
@@ -108,7 +110,9 @@ export default function Dashboard() {
       const conLimite = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('TIMEOUT')), 15000))]);
       const results = await Promise.allSettled([
         listByOrg(base44.entities.Truck, orgId),
-        listByOrg(base44.entities.Load, orgId, '-created_date', 50),
+        // 500 y no 50: la semana se cuenta por fecha de la carga, y una carga de esta
+        // semana pudo crearse antes que las 50 más recientes.
+        listByOrg(base44.entities.Load, orgId, '-created_date', 500),
         listByOrg(base44.entities.Broker, orgId),
         listByOrg(base44.entities.Driver, orgId),
         listByOrg(base44.entities.Notification, orgId, '-created_date', 10),
@@ -132,7 +136,9 @@ export default function Dashboard() {
           return notifIds.includes(n.id);
         }));
       }
-      if (configs) setCostConfig(configs.length > 0 ? configs[0] : null);
+      // La del perfil activo, como la Calculadora (antes la primera del usuario: con
+      // varios perfiles la meta $/milla no coincidía con la Calculadora).
+      if (configs) setCostConfig(costConfigForProfile(configs, activeProfileId));
 
       if (fallos.length === 0) { setError(null); setLoading(false); return; }
       console.error('Dashboard: error al cargar datos', fallos);
@@ -159,12 +165,10 @@ export default function Dashboard() {
   }, [orgId, activeProfileId, organizationLoading, currentUser?.email, reintento]);
 
   // ── Cálculos intactos de KPIs ────────────────────────────────────────────────
-  const thisWeek = loads.filter(l => {
-    const d = new Date(l.created_date);
-    const now = new Date();
-    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    return d >= weekAgo;
-  });
+  // Semana de lunes a domingo por fecha de la carga, el mismo corte semanal de
+  // Cargas («Esta semana»). Antes eran las cargas CREADAS en los últimos 7 días,
+  // así que el Dashboard y Cargas mostraban totales distintos.
+  const thisWeek = loads.filter(l => inRange(l, weekRange()));
 
   // Tarifa efectiva: negociada o, si falta, la ofrecida (QA)
   const totalRevenue = thisWeek.reduce((s, l) => s + effectiveRate(l), 0);
@@ -172,13 +176,8 @@ export default function Dashboard() {
   const totalMilesThisWeek = thisWeek.reduce((s, l) => s + (l.millas || 0), 0);
   const avgRatePerMile = totalMilesThisWeek > 0 ? totalRevenue / totalMilesThisWeek : 0;
 
-  // Semana anterior (hace 7–14 días) para calcular la variación de la ganancia.
-  // Ojo: se calcula sobre las últimas 50 cargas que trae la consulta.
-  const prevWeek = loads.filter(l => {
-    const d = new Date(l.created_date);
-    const now = Date.now();
-    return d >= new Date(now - 14 * 864e5) && d < new Date(now - 7 * 864e5);
-  });
+  // Semana anterior con el mismo corte (Cargas «Semana anterior»), para la variación.
+  const prevWeek = loads.filter(l => inRange(l, weekRange(new Date(), -1)));
   const prevProfit = prevWeek.reduce((s, l) => s + effectiveProfit(l), 0);
   const prevRevenue = prevWeek.reduce((s, l) => s + effectiveRate(l), 0);
   const prevMiles = prevWeek.reduce((s, l) => s + (l.millas || 0), 0);
