@@ -11,8 +11,8 @@ import {
 } from 'lucide-react';
 
 export const SETTINGS_SECTIONS = [
-  { id: 'perfil', group: 'cuenta', desc: { es: 'Tu nombre, teléfono, MC y DOT.', en: 'Your name, phone, MC and DOT.' }, icon: User, status: 'ready', es: 'Perfil personal', en: 'Personal profile' },
-  { id: 'empresa', group: 'cuenta', desc: { es: 'Nombre de la empresa y tipos de camión.', en: 'Company name and truck types.' }, icon: Building2, status: 'ready', es: 'Empresa y equipos', en: 'Company & equipment' },
+  { id: 'perfil', group: 'cuenta', desc: { es: 'Tu nombre y teléfono (y MC/DOT si eres carrier).', en: 'Your name and phone (and MC/DOT if you are a carrier).' }, icon: User, status: 'ready', es: 'Perfil personal', en: 'Personal profile' },
+  { id: 'empresa', group: 'cuenta', desc: { es: 'Nombre de la empresa, tipos de camión y la empresa de cada perfil.', en: 'Company name, truck types and each profile\'s company.' }, icon: Building2, status: 'ready', es: 'Empresa y equipos', en: 'Company & equipment' },
   { id: 'plan', group: 'cuenta', desc: { es: 'Tu suscripción, período gratis y cobros.', en: 'Your subscription, free period and charges.' }, icon: CreditCard, status: 'ready', es: 'Mi plan', en: 'My plan' },
   { id: 'idioma', group: 'preferencias', desc: { es: 'Preferencia de idioma de tu cuenta.', en: 'Your account language preference.' }, icon: Languages, status: 'ready', es: 'Idioma', en: 'Language' },
   { id: 'tema', group: 'preferencias', desc: { es: 'Apariencia de la aplicación.', en: 'App appearance.' }, icon: Moon, status: 'ready', es: 'Tema', en: 'Theme' },

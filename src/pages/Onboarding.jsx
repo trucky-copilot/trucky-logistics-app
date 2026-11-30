@@ -3,7 +3,10 @@ import { useLanguage } from '@/lib/LanguageContext';
 import { TruckyWordmark } from '@/components/TruckyLogo';
 import { base44 } from '@/api/base44Client';
 import { deriveCosts, FIXED_COST_DEFAULTS } from '@/lib/freight/costMath';
-import { Truck, Users, ChevronRight, ChevronLeft, CheckCircle2 } from 'lucide-react';
+import { Truck, Users, ChevronRight, ChevronLeft, CheckCircle2, Plus, X } from 'lucide-react';
+import { useProfile } from '@/lib/ProfileContext';
+import { withOrg } from '@/lib/orgScope';
+import { onboardingProfiles, normalizeCompany, validateCompany } from '@/lib/profileCompany';
 
 /**
  * Onboarding — v4
@@ -35,6 +38,15 @@ export default function Onboarding({ onComplete }) {
   const [nombre, setNombre] = useState('');
   const [empresa, setEmpresa] = useState('');
   const [mc, setMc] = useState('');
+  // Dispatcher con varias empresas: una por perfil (hasta el tope de perfiles del plan).
+  const { maxProfilesAllowed, reloadProfiles } = useProfile();
+  const [variasEmpresas, setVariasEmpresas] = useState(false);
+  const [empresas, setEmpresas] = useState([{ nombre: '', mc: '' }]);
+  const setFila = (i, k, v) => setEmpresas((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const filasConError = empresas.map((e) => validateCompany(normalizeCompany({ company_name: e.nombre, mc_number: e.mc }), locale));
+  const nombresEscritos = empresas.map((e) => normalizeCompany({ company_name: e.nombre }).company_name.toLowerCase()).filter(Boolean);
+  const nombresRepetidos = new Set(nombresEscritos).size !== nombresEscritos.length;
+  const empresasInvalidas = variasEmpresas && (filasConError.some((e) => Object.keys(e).length > 0) || nombresRepetidos);
 
   // Paso 3
   const [diesel, setDiesel] = useState(DEFAULT_COSTS.diesel);
@@ -70,7 +82,8 @@ export default function Onboarding({ onComplete }) {
     let org = null;
     try {
       const res = await base44.functions.invoke('ensureUserOrganization', {
-        company_name: empresa,
+        // Con varias empresas, la cuenta toma el nombre de la primera (la del perfil 1).
+        company_name: rol === 'dispatcher' && variasEmpresas ? normalizeCompany({ company_name: empresas[0]?.nombre }).company_name : empresa,
         account_type: rol,
       });
       if (!res?.data?.org_id) throw new Error(res?.data?.error || 'Sin organización');
@@ -124,6 +137,31 @@ export default function Onboarding({ onComplete }) {
         await base44.entities.DispatcherProfile.update(existingDisp[0].id, dispData);
       } else {
         await base44.entities.DispatcherProfile.create(dispData);
+      }
+    }
+
+    // 5b. Dispatcher con varias empresas: un perfil por empresa, con su nombre legal y MC.
+    // Si algo falla aquí no se bloquea el registro: se completa luego en Configuración.
+    if (rol === 'dispatcher' && variasEmpresas) {
+      try {
+        const filas = onboardingProfiles(empresas, maxProfilesAllowed);
+        const [perfilesDb, carriersDb] = await Promise.all([
+          base44.entities.Profile.filter({ usuario: user.email }),
+          base44.entities.CarrierProfile.filter({ organization_id: org.id }),
+        ]);
+        for (const f of filas) {
+          const p = (perfilesDb || []).find((x) => String(x.profile_key) === f.key);
+          if (p) await base44.entities.Profile.update(p.id, { name: f.company_name });
+          else await base44.entities.Profile.create(withOrg(org.id, { name: f.company_name, usuario: user.email, profile_key: f.key, is_default: f.key === '1', color: 'blue' }));
+          const c = (carriersDb || []).find((x) => String(x.profile_key || '') === f.key);
+          const campos = { company_name: f.company_name, mc_number: f.mc_number || null };
+          if (c) await base44.entities.CarrierProfile.update(c.id, campos);
+          else await base44.entities.CarrierProfile.create({ organization_id: org.id, profile_key: f.key, active: true, ...campos });
+        }
+        try { localStorage.setItem(`profiles_${user.email}`, JSON.stringify({ profiles: filas.map((f) => ({ id: f.key, name: f.company_name })), activeProfileId: '1' })); } catch { /* sin almacenamiento */ }
+        reloadProfiles?.();
+      } catch {
+        console.error('[Onboarding] profile_companies_failed');
       }
     }
 
@@ -281,6 +319,7 @@ export default function Onboarding({ onComplete }) {
                         className="mt-1 w-full bg-muted border border-border rounded-xl px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
                       />
                     </div>
+                    {!variasEmpresas && (
                     <div>
                       <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{tx('Empresa con la que trabajas (opcional)', 'Company you work with (optional)')}</label>
                       <input
@@ -290,6 +329,44 @@ export default function Onboarding({ onComplete }) {
                         className="mt-1 w-full bg-muted border border-border rounded-xl px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
                       />
                     </div>
+                    )}
+                    <label className="flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-3 py-2.5 text-sm text-foreground cursor-pointer">
+                      <input type="checkbox" className="mt-0.5" checked={variasEmpresas} onChange={(e) => setVariasEmpresas(e.target.checked)} />
+                      <span>
+                        {tx('Manejo varias empresas: agregar una por perfil', 'I manage several companies: add one per profile')}
+                        <span className="block text-xs text-muted-foreground">{tx(`Tu plan permite hasta ${maxProfilesAllowed} perfiles. Cada uno tendrá su empresa y el verificador revisará sus documentos contra ella.`, `Your plan allows up to ${maxProfilesAllowed} profiles. Each one gets its company and the verifier checks its documents against it.`)}</span>
+                      </span>
+                    </label>
+                    {variasEmpresas && (
+                      <div className="space-y-2">
+                        {empresas.map((e, i) => (
+                          <div key={i} className="rounded-xl border border-border p-3 space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">{tx(`Perfil ${i + 1}`, `Profile ${i + 1}`)}</span>
+                              {i > 0 && (
+                                <button type="button" onClick={() => setEmpresas((rows) => rows.filter((_, j) => j !== i))} aria-label={tx('Quitar empresa', 'Remove company')} className="text-muted-foreground hover:text-foreground"><X className="w-4 h-4" /></button>
+                              )}
+                            </div>
+                            <input value={e.nombre} onChange={(ev) => setFila(i, 'nombre', ev.target.value)} placeholder={tx('Nombre legal de la empresa *', 'Legal company name *')} maxLength={120}
+                              className="w-full bg-muted border border-border rounded-xl px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
+                            <input value={e.mc} onChange={(ev) => setFila(i, 'mc', ev.target.value)} placeholder={tx('MC (opcional)', 'MC (optional)')} inputMode="numeric"
+                              className="w-full bg-muted border border-border rounded-xl px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
+                            {e.nombre && filasConError[i].company_name && <p className="text-xs text-t-danger">{filasConError[i].company_name}</p>}
+                            {e.mc && filasConError[i].mc_number && <p className="text-xs text-t-danger">{filasConError[i].mc_number}</p>}
+                          </div>
+                        ))}
+                        {nombresRepetidos && <p className="text-xs text-t-danger">{tx('Cada perfil debe tener una empresa distinta.', 'Each profile needs a different company.')}</p>}
+                        {empresas.length < maxProfilesAllowed ? (
+                          <button type="button" onClick={() => setEmpresas((rows) => [...rows, { nombre: '', mc: '' }])}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted">
+                            <Plus className="w-3.5 h-3.5" /> {tx('Agregar empresa', 'Add company')}
+                          </button>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">{tx(`Llegaste al máximo de ${maxProfilesAllowed} perfiles de tu plan.`, `You reached your plan's maximum of ${maxProfilesAllowed} profiles.`)}</p>
+                        )}
+                        <p className="text-xs text-muted-foreground">{tx('El DOT y los demás datos se completan después en Configuración → Empresa y equipos.', 'DOT and other details can be added later in Settings → Company & equipment.')}</p>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -300,7 +377,7 @@ export default function Onboarding({ onComplete }) {
                 </button>
                 <button
                   onClick={() => setStep(3)}
-                  disabled={rol === 'carrier' ? !empresa.trim() : !nombre.trim()}
+                  disabled={rol === 'carrier' ? !empresa.trim() : (!nombre.trim() || empresasInvalidas)}
                   className="flex-1 py-2.5 rounded-full bg-primary hover:bg-t-action-primary-hover disabled:opacity-40 text-sm font-semibold text-primary-foreground flex items-center justify-center gap-2 transition-all"
                 >
                   {tx('Continuar', 'Continue')} <ChevronRight className="w-4 h-4" />

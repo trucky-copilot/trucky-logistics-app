@@ -2,6 +2,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import { completarCostosIniciales } from '../../shared/initialCostConfig.ts';
 import { authorizePlanFeature } from '../../shared/entitlements.ts';
 import { limpiarPlaceholders, ventanaHoras, esEmpresaPropia, soloDigitos } from './rules.ts';
+import { safeProfileKey, carrierForProfile } from '../../shared/profileCarrier.ts';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DETECCIÓN SIN IA — Regex sobre el texto crudo
@@ -503,7 +504,7 @@ function validarBroker(datos, brokers, brokerProfiles) {
   };
 }
 
-function validarCarrier(datos, carrierProfile, userInfo = null, allCarrierProfiles = [], orgName = null, perfilMc = null) {
+function validarCarrier(datos, carrierProfile, userInfo = null, allCarrierProfiles = [], orgName = null, perfilMc = null, opciones: { perfilSinEmpresa?: boolean } = {}) {
   const hallazgos = [];
   let semaforo = 'verde';
   let identity_match = 'not_found';
@@ -530,11 +531,11 @@ function validarCarrier(datos, carrierProfile, userInfo = null, allCarrierProfil
       if (dotMatch) hallazgos.push(`✓ DOT coincide: ${datos.carrier_dot}`);
       identity_match = 'matched';
     } else if (nameMatch && datos.carrier_mc && !mcMatch) {
-      hallazgos.push(`❌ Nombre coincide pero MC no: documento=${datos.carrier_mc} vs perfil=${carrierProfile.mc_number}`);
+      hallazgos.push(`❌ Nombre coincide pero MC no: documento=${datos.carrier_mc} vs perfil=${carrierProfile.mc_number} — Riesgo de suplantación de identidad.`);
       semaforo = 'rojo';
       identity_match = 'mismatch';
     } else {
-      hallazgos.push(`❌ Carrier en documento "${datos.carrier_nombre}" no coincide con "${carrierProfile.company_name}"`);
+      hallazgos.push(`❌ Carrier en documento "${datos.carrier_nombre}" no coincide con "${carrierProfile.company_name}" — Riesgo de suplantación de identidad.`);
       semaforo = 'rojo';
       identity_match = 'mismatch';
     }
@@ -544,6 +545,11 @@ function validarCarrier(datos, carrierProfile, userInfo = null, allCarrierProfil
       if (semaforo === 'verde') semaforo = 'amarillo';
     }
   } else {
+    // Dispatcher: el perfil activo aún no tiene su empresa registrada (PM empresa por perfil).
+    if (opciones.perfilSinEmpresa) {
+      hallazgos.push('⚠ Este perfil no tiene empresa registrada. Regístrala en Configuración → Empresa y equipos para verificar contra ella.');
+      if (semaforo === 'verde') semaforo = 'amarillo';
+    }
     // Sin perfil registrado = riesgo crítico de suplantación de identidad.
     const isMeaningful = (val) => {
       if (val == null) return false;
@@ -978,7 +984,9 @@ Deno.serve(async (req) => {
       return Response.json({ error: access.error, code: access.code }, { status: 403 });
     }
 
-    const { documentText, selectedCarrierId } = await req.json();
+    const { documentText, selectedCarrierId, activeProfileId: rawProfileId } = await req.json();
+    // Perfil activo del dispatcher: solo elige entre empresas de su propia organización.
+    const activeProfileId = safeProfileKey(rawProfileId);
     if (!documentText || documentText.trim().length < 20) {
       return Response.json({ error: 'Texto del documento vacío o muy corto' }, { status: 400 });
     }
@@ -1019,8 +1027,11 @@ Deno.serve(async (req) => {
     const userRole = userProfile?.rol || 'dispatcher';
     const dispatcherProfile = dispatcherProfiles[0] || null;
 
-    let carrierProfile = null;
-    if (selectedCarrierId) {
+    // Dispatcher: los documentos de un perfil se verifican contra la empresa de ESE
+    // perfil (nombre, MC y DOT de Configuración → Empresa y equipos).
+    const perfilCarrier = userRole !== 'carrier' ? carrierForProfile(carrierProfiles, activeProfileId) : null;
+    let carrierProfile = perfilCarrier;
+    if (!carrierProfile && selectedCarrierId) {
       carrierProfile = carrierProfiles.find(c => c.id === selectedCarrierId) || null;
       if (!carrierProfile) {
         // El carrier solicitado no pertenece al pool ya scopeado por organización.
@@ -1031,8 +1042,15 @@ Deno.serve(async (req) => {
       carrierProfile = carrierProfiles.find(c => c.id === dispatcherProfile.default_carrier) || null;
     }
     
+    const perfilSinEmpresa = userRole !== 'carrier' && !!activeProfileId && !carrierProfile;
+    const avisoCarrier = { perfilSinEmpresa };
+
     let costConfig = null;
-    if (carrierProfile) {
+    // Costos del perfil activo (como la Calculadora y el Dashboard), si los tiene.
+    const costosPerfil = activeProfileId ? costConfigs.find(c => String(c.profile_id || '1') === activeProfileId) || null : null;
+    if (costosPerfil) {
+      costConfig = costosPerfil;
+    } else if (carrierProfile) {
       costConfig = costConfigs.find(c => c.carrier_profile_id === carrierProfile.id) || costConfigs.find(c => !c.carrier_profile_id) || null;
     } else {
       costConfig = costConfigs.find(c => !c.carrier_profile_id) || costConfigs[0] || null;
@@ -1097,7 +1115,7 @@ Deno.serve(async (req) => {
         if (userRole === 'carrier') {
           categoriasCache = [
             validarRate(reconstructedDatos, costConfig),
-            validarCarrier(reconstructedDatos, carrierProfile, user, carrierProfiles, orgName),
+            validarCarrier(reconstructedDatos, carrierProfile, user, carrierProfiles, orgName, undefined, avisoCarrier),
             validarEquipo(reconstructedDatos, trucks, carrierProfile),
             validarCommodity(reconstructedDatos, carrierProfile),
             validarClausulas(reconstructedDatos, documentText),
@@ -1107,7 +1125,7 @@ Deno.serve(async (req) => {
         } else {
           categoriasCache = [
             validarBroker(reconstructedDatos, brokers, brokerProfiles),
-            validarCarrier(reconstructedDatos, carrierProfile, user, carrierProfiles, orgName),
+            validarCarrier(reconstructedDatos, carrierProfile, user, carrierProfiles, orgName, undefined, avisoCarrier),
             validarFechasOperacion(reconstructedDatos),
             validarEquipo(reconstructedDatos, trucks, carrierProfile),
             validarCommodity(reconstructedDatos, carrierProfile),
@@ -1177,7 +1195,7 @@ Deno.serve(async (req) => {
       // Carrier: prioridad en rentabilidad, compatibilidad operativa y cláusulas
       categorias = [
         validarRate(datos, costConfig),                                               // ← más crítico: ¿es rentable?
-        validarCarrier(datos, carrierProfile, user, carrierProfiles, orgName, userProfile?.mc_number),        // ← ¿está correcto mi nombre/MC?
+        validarCarrier(datos, carrierProfile, user, carrierProfiles, orgName, userProfile?.mc_number, avisoCarrier),        // ← ¿está correcto mi nombre/MC?
         validarEquipo(datos, trucks, carrierProfile),                                 // ← ¿tengo el equipo?
         validarCommodity(datos, carrierProfile),                                      // ← ¿puedo mover esta carga?
         validarClausulas(datos, documentText),                                                      // ← ¿qué riesgos contractuales hay?
@@ -1188,7 +1206,7 @@ Deno.serve(async (req) => {
       // Dispatcher: prioridad en completitud, broker correcto, carrier asignado y readiness
       categorias = [
         validarBroker(datos, brokers, brokerProfiles),                                // ← ¿broker verificado?
-        validarCarrier(datos, carrierProfile, user, carrierProfiles, orgName, userProfile?.mc_number),        // ← ¿carrier correcto asignado?
+        validarCarrier(datos, carrierProfile, user, carrierProfiles, orgName, userProfile?.mc_number, avisoCarrier),        // ← ¿carrier correcto asignado?
         validarFechasOperacion(datos),                                                // ← ¿está completo para operar?
         validarEquipo(datos, trucks, carrierProfile),                                 // ← ¿compatible con el carrier?
         validarCommodity(datos, carrierProfile),                                      // ← ¿commodity OK para el carrier?

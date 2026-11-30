@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   FileSearch, Upload, XCircle, Loader2, Image,
   Truck, Users, FileText, X, ChevronRight, Lock, Sparkles, CheckCircle2, AlertTriangle, Calendar, Building, HelpCircle, Package, ArrowRight
@@ -14,6 +14,8 @@ import LoadMatch from '@/components/doc-analyzer/LoadMatch';
 import CarrierSelector from '@/components/doc-analyzer/CarrierSelector';
 import { useOrganizationId } from '@/lib/AppStateContext';
 import { filterByOrg } from '@/lib/orgScope';
+import { useProfile } from '@/lib/ProfileContext';
+import { carrierForProfile, esCarrier } from '@/lib/profileCompany';
 import { useLanguage } from '@/lib/LanguageContext';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import DemoLimitModal from '@/components/DemoLimitModal';
@@ -32,6 +34,7 @@ const ACCEPTED_TYPES = '.txt,.pdf,.jpg,.jpeg,.png,.csv';
 
 export default function DocumentAnalyzer() {
   const orgId = useOrganizationId();
+  const { activeProfileId, profiles: perfiles } = useProfile();
   const { t, locale } = useLanguage();
   const { isDemoUser, limits } = useDemo();
   const [showLimitModal, setShowLimitModal] = useState(false);
@@ -49,6 +52,7 @@ export default function DocumentAnalyzer() {
   const [userRole, setUserRole] = useState(null);        // 'carrier' | 'dispatcher'
   const [dispatchMode, setDispatchMode] = useState(null); // 'single_carrier' | 'multi_carrier'
   const [selectedCarrierId, setSelectedCarrierId] = useState(null);
+  const [carriers, setCarriers] = useState([]); // empresas de la organización (una por perfil en dispatchers)
   const [contextLoaded, setContextLoaded] = useState(false);
   // Contexto de Automatización proveniente del módulo de Emails
   const [emailAutomationCtx, setEmailAutomationCtx] = useState(null);
@@ -72,6 +76,7 @@ export default function DocumentAnalyzer() {
       const dispProfile = dispatcherProfiles[0];
 
       setUserRole(profile?.rol || 'dispatcher');
+      setCarriers(carrierProfiles || []);
 
       if (dispProfile) {
         setDispatchMode(dispProfile.dispatch_mode);
@@ -330,6 +335,7 @@ export default function DocumentAnalyzer() {
       const res = await base44.functions.invoke('analyzeDocument', {
         documentText: textToAnalyze,
         selectedCarrierId,
+        activeProfileId,
       });
 
       clearTimeout(t1);
@@ -531,8 +537,27 @@ export default function DocumentAnalyzer() {
         maxLimit={limits?.DOCUMENTS_PER_MONTH || 50}
       />
 
-      {/* Selector de carrier (solo dispatchers multi-carrier) */}
-      {contextLoaded && userRole === 'dispatcher' && dispatchMode === 'multi_carrier' && (
+      {/* Dispatcher: se verifica contra la empresa del perfil activo */}
+      {contextLoaded && !esCarrier(userRole) && (() => {
+        const cp = carrierForProfile(carriers, activeProfileId);
+        const nombrePerfil = (perfiles || []).find(p => p.id === activeProfileId)?.name || '';
+        return cp ? (
+          <p className="text-xs text-muted-foreground rounded-xl border border-border bg-card px-4 py-2.5">
+            {locale === 'en' ? 'Verifying against the company of this profile: ' : 'Se verifica contra la empresa de este perfil: '}
+            <b className="text-foreground">{cp.company_name}</b>{cp.mc_number ? ` · MC ${cp.mc_number}` : ''}{cp.dot_number ? ` · DOT ${cp.dot_number}` : ''}
+          </p>
+        ) : (
+          <p className="text-xs rounded-xl border border-t-warning/40 bg-t-warning/10 px-4 py-2.5 text-foreground">
+            {locale === 'en'
+              ? `The profile "${nombrePerfil}" has no company registered. `
+              : `El perfil "${nombrePerfil}" no tiene empresa registrada. `}
+            <Link to="/configuracion/empresa" className="text-t-text-accent underline">{locale === 'en' ? 'Register it in Settings' : 'Regístrala en Configuración'}</Link>
+          </p>
+        );
+      })()}
+
+      {/* Selector de carrier (solo dispatchers multi-carrier y perfil sin empresa propia) */}
+      {contextLoaded && userRole === 'dispatcher' && dispatchMode === 'multi_carrier' && !carrierForProfile(carriers, activeProfileId) && (
         <CarrierSelector
           selectedCarrierId={selectedCarrierId}
           onChange={setSelectedCarrierId}

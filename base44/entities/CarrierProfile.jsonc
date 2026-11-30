@@ -6,6 +6,10 @@
       "type": "string",
       "description": "ID de la organizaci\u00f3n a la que pertenece este registro"
     },
+    "profile_key": {
+      "type": "string",
+      "description": "Perfil del dispatcher al que pertenece esta empresa (Profile.profile_key). Vacío = empresa del carrier o sin perfil."
+    },
     "company_name": {
       "type": "string",
       "description": "Nombre legal de la compa\u00f1\u00eda carrier"

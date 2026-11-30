@@ -23,6 +23,9 @@ export function ProfileProvider({ children }) {
   const [activeProfileId, setActiveProfileId] = useState(null);
   const [unsavedBlockers, setUnsavedBlockers] = useState({}); // { [componentId]: boolean }
   const [loading, setLoading] = useState(true);
+  // Sube para volver a leer los perfiles del servidor (p. ej. al crearlos en el registro inicial).
+  const [syncTick, setSyncTick] = useState(0);
+  const reloadProfiles = () => setSyncTick((n) => n + 1);
 
 
   // Unsaved changes confirmation state
@@ -104,7 +107,7 @@ export function ProfileProvider({ children }) {
     };
     
     syncWithBackend();
-  }, [user?.email, organization?.id]);
+  }, [user?.email, organization?.id, syncTick]);
 
   // Persist to localStorage whenever they change
   useEffect(() => {
@@ -223,6 +226,7 @@ export function ProfileProvider({ children }) {
     switchProfile,
     setUnsavedChanges,
     maxProfilesAllowed,
+    reloadProfiles,
     loading
   };
 

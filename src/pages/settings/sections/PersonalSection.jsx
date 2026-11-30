@@ -110,12 +110,15 @@ export default function PersonalSection({ locale }) {
             <Field label={tx(locale, 'Teléfono', 'Phone')} hint={tx(locale, 'Ej. +1 305 555 0101', 'E.g. +1 305 555 0101')} error={errors.telefono}>
               <input className={inputCls} value={form.telefono} onChange={(e) => set('telefono', e.target.value)} autoComplete="tel" inputMode="tel" />
             </Field>
+            {/* Dispatcher: el MC y el DOT van por perfil, en Empresa y equipos. */}
+            {(userProfile?.rol || record?.rol) === 'carrier' && <>
             <Field label="MC" hint={tx(locale, 'Solo números.', 'Numbers only.')} error={errors.mc_number}>
               <input className={inputCls} value={form.mc_number} onChange={(e) => set('mc_number', e.target.value)} inputMode="numeric" />
             </Field>
             <Field label="DOT" hint={tx(locale, 'Solo números.', 'Numbers only.')} error={errors.dot_number}>
               <input className={inputCls} value={form.dot_number} onChange={(e) => set('dot_number', e.target.value)} inputMode="numeric" />
             </Field>
+            </>}
           </div>
           <div className="flex items-center justify-end gap-3">
             {status && <span className={`text-sm flex items-center gap-1 ${status.ok ? 'text-t-success' : 'text-t-danger'}`}>{status.ok && <CheckCircle2 className="w-4 h-4" />}{status.msg}</span>}
