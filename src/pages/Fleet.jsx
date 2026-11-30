@@ -7,9 +7,10 @@ import DeleteConfirmModal from '@/components/DeleteConfirmModal';
 import { useOrganizationId, useAppState } from '@/lib/AppStateContext';
 import { useLanguage } from '@/lib/LanguageContext';
 import { useProfile } from '@/lib/ProfileContext';
-import { listByOrg, withOrg } from '@/lib/orgScope';
+import { listByOrg } from '@/lib/orgScope';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import DemoLimitModal from '@/components/DemoLimitModal';
+import { crearRegistro, esLimiteDelPlan } from '@/lib/createRecord';
 import { useToast } from '@/components/ui/use-toast';
 import AssignLoadModal from '@/components/AssignLoadModal';
 import { assignmentFields, storeDispatchDraft } from '@/lib/driverAssignment';
@@ -288,7 +289,7 @@ export default function Fleet() {
       if (editTruck) {
         await base44.entities.Truck.update(editTruck.id, cleanData);
       } else {
-        const created = await base44.entities.Truck.create(withOrg(orgId, cleanData));
+        const created = await crearRegistro('Truck', cleanData, { orgId, profileId: activeProfileId });
         addTruckToProfile(created.id);
       }
 
@@ -298,6 +299,7 @@ export default function Fleet() {
       loadData();
     } catch (err) {
       console.error('Error guardando camión:', err);
+      if (esLimiteDelPlan(err)) { setShowForm(false); setShowLimitModal(true); return; }
       alert('Error al guardar: ' + (err?.message || 'intente de nuevo'));
     }
   };

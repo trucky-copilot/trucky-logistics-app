@@ -4,11 +4,11 @@
   "properties": {
     "organization_id": {
       "type": "string",
-      "description": "ID de la organización a la que pertenece este registro"
+      "description": "ID de la organizaci\u00f3n a la que pertenece este registro"
     },
     "profile_id": {
       "type": "string",
-      "description": "ID del perfil al que pertenece este camión"
+      "description": "ID del perfil al que pertenece este cami\u00f3n"
     },
     "placa": {
       "type": "string",
@@ -61,6 +61,10 @@
     },
     "notas": {
       "type": "string"
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Correo del due\u00f1o del registro. Lo pone el servidor (funci\u00f3n crearRegistro) al crearlo; da permiso de ver, editar y borrar."
     }
   },
   "required": [
@@ -68,21 +72,17 @@
   ],
   "rls": {
     "create": {
-      "$or": [
-        {
-          "created_by_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
+      "user_condition": {
+        "role": "admin"
+      }
     },
     "read": {
       "$or": [
         {
           "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.owner_email": "{{user.email}}"
         },
         {
           "user_condition": {
@@ -97,6 +97,9 @@
           "created_by_id": "{{user.id}}"
         },
         {
+          "data.owner_email": "{{user.email}}"
+        },
+        {
           "user_condition": {
             "role": "admin"
           }
@@ -107,6 +110,9 @@
       "$or": [
         {
           "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.owner_email": "{{user.email}}"
         },
         {
           "user_condition": {

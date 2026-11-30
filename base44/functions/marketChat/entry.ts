@@ -3,6 +3,9 @@ import { completarCostosIniciales } from '../../shared/initialCostConfig.ts';
 import {runMeteredChat,type ChatReservation} from '../../shared/chatQuotaLifecycle.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.48';
 import { authorizePlanFeature } from '../../shared/entitlements.ts';
+import { loadPlanLimits, limitFor } from '../../shared/planLimits.ts';
+import { consumeUsage, demoChatKey, DEMO_CHAT_TTL } from '../../shared/usageCounter.ts';
+import { liveBillingRedis } from '../../shared/livePlanRuntime.ts';
 
 // Carga automática del .env local (desarrollo). Actualizado para re-bundling.
 // archivo y el bloque falla silenciosamente — las vars ya vienen del entorno
@@ -636,6 +639,8 @@ async function handleMarketChat(req: Request, perf: PerfTracker, capture:(r:Chat
   }
 
   let locale: Locale = 'es';
+  // F3: mensaje de la demo reservado (se devuelve si la respuesta falla).
+  let cupoDemo: { release: () => Promise<void> } | null = null;
   try {
     const base44 = createClientFromRequest(req);
 
@@ -679,6 +684,21 @@ async function handleMarketChat(req: Request, perf: PerfTracker, capture:(r:Chat
     const quota=reserved.quota;
     if(!quota.allowed)return Response.json({code:quota.code,retryable:quota.code==='STALE_PAID_CREDIT',error:quota.code==='STALE_PAID_CREDIT'?(locale==='en'?'Your payment is still updating. Please retry; this attempt used no credit.':'Tu pago aún se está actualizando. Reintenta; este intento no consumió cupo.'):'No se pudo reservar este mensaje del cupo pagado.'},{status:quota.code==='CHAT_QUOTA_EXHAUSTED'?429:409,headers:corsHeaders});
     if(access.credit)capture({access,requestId:body.request_id});
+    // F3: los mensajes de la demo se cuentan en el servidor (antes solo en la pantalla).
+    // Los planes pagados ya tienen su cupo arriba (reserveChatWithRefresh).
+    if (access.plan === 'demo') {
+      const limitesPlan = await loadPlanLimits(base44.asServiceRole.entities);
+      const cupo = await consumeUsage(liveBillingRedis, demoChatKey(user.email), limitFor(limitesPlan, 'demo', 'CHAT_MESSAGES'), DEMO_CHAT_TTL);
+      if (!cupo.allowed) {
+        return Response.json({
+          code: 'DEMO_CHAT_LIMIT',
+          error: locale === 'en'
+            ? `You reached the ${cupo.limit} messages included in the demo. Activate a plan to keep chatting.`
+            : `Llegaste a los ${cupo.limit} mensajes incluidos en la demo. Activa un plan para seguir usando el chat.`,
+        }, { status: 429, headers: corsHeaders });
+      }
+      cupoDemo = cupo;
+    }
     // Fase 3: Paralelizar lecturas iniciales independientes para reducir la latencia total
     // F6-01 Fase C: tarifas desde la base (caché 60 s; si falla, se quedan las actuales).
     let [costConfigRecord, organizationName, rawStateData, userProfileRecords] = await Promise.all([
@@ -1405,6 +1425,7 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
     return Response.json(responsePayload, { headers: corsHeaders });
 
   } catch (error: any) {
+    await cupoDemo?.release(); // la respuesta falló: el mensaje de la demo no se descuenta
     console.error('[entry.ts] Unhandled Exception:', error);
     // Cualquier falla inesperada retorna respuesta segura con cabeceras CORS
     return Response.json({ content: safeFallbackContent(locale), error: error?.message || 'Error del servidor' }, { headers: corsHeaders });

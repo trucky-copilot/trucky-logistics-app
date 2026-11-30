@@ -4,7 +4,7 @@
   "properties": {
     "organization_id": {
       "type": "string",
-      "description": "ID de la organización a la que pertenece este registro"
+      "description": "ID de la organizaci\u00f3n a la que pertenece este registro"
     },
     "profile_id": {
       "type": "string",
@@ -15,7 +15,7 @@
     },
     "broker_email": {
       "type": "string",
-      "description": "Correo electrónico del broker asociado a esta carga"
+      "description": "Correo electr\u00f3nico del broker asociado a esta carga"
     },
     "broker_id": {
       "type": "string"
@@ -66,19 +66,19 @@
     },
     "hora_recogida": {
       "type": "string",
-      "description": "Hora de recogida del documento (ej. 08:00) — F5 QA"
+      "description": "Hora de recogida del documento (ej. 08:00) \u2014 F5 QA"
     },
     "hora_entrega": {
       "type": "string",
-      "description": "Hora de entrega del documento (ej. 15:00) — F5 QA"
+      "description": "Hora de entrega del documento (ej. 15:00) \u2014 F5 QA"
     },
     "equipo": {
       "type": "string",
-      "description": "Equipo requerido (ej. 40' Reefer, overweight, tri-axle) — F5 QA"
+      "description": "Equipo requerido (ej. 40' Reefer, overweight, tri-axle) \u2014 F5 QA"
     },
     "penalidades": {
       "type": "string",
-      "description": "Penalidades de la rate confirmation (ej. Late delivery penalty $150) — F5 QA"
+      "description": "Penalidades de la rate confirmation (ej. Late delivery penalty $150) \u2014 F5 QA"
     },
     "citas": {
       "type": "string",
@@ -92,11 +92,11 @@
     },
     "conductor_email": {
       "type": "string",
-      "description": "Correo del conductor al que se envió el despacho; ese usuario puede ver la carga"
+      "description": "Correo del conductor al que se envi\u00f3 el despacho; ese usuario puede ver la carga"
     },
     "conductor_id": {
       "type": "string",
-      "description": "ID del Driver asignado (relación por ID; conductor_nombre es solo para mostrar)"
+      "description": "ID del Driver asignado (relaci\u00f3n por ID; conductor_nombre es solo para mostrar)"
     },
     "truck_id": {
       "type": "string",
@@ -104,16 +104,16 @@
     },
     "carrier_email": {
       "type": "string",
-      "description": "Correo electrónico del carrier o conductor asignado"
+      "description": "Correo electr\u00f3nico del carrier o conductor asignado"
     },
     "shared_with_carrier": {
       "type": "boolean",
       "default": false,
-      "description": "True cuando el dispatcher asignó un conductor y la carga debe ser visible en la vista de cargas del rol Carrier"
+      "description": "True cuando el dispatcher asign\u00f3 un conductor y la carga debe ser visible en la vista de cargas del rol Carrier"
     },
     "thread_id": {
       "type": "string",
-      "description": "ID del hilo de Gmail desde el cual se originó esta carga"
+      "description": "ID del hilo de Gmail desde el cual se origin\u00f3 esta carga"
     },
     "estado": {
       "type": "string",
@@ -139,6 +139,10 @@
     },
     "numero_referencia": {
       "type": "string"
+    },
+    "owner_email": {
+      "type": "string",
+      "description": "Correo del due\u00f1o del registro. Lo pone el servidor (funci\u00f3n crearRegistro) al crearlo; da permiso de ver, editar y borrar."
     }
   },
   "required": [
@@ -147,21 +151,17 @@
   ],
   "rls": {
     "create": {
-      "$or": [
-        {
-          "created_by_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
+      "user_condition": {
+        "role": "admin"
+      }
     },
     "read": {
       "$or": [
         {
           "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.owner_email": "{{user.email}}"
         },
         {
           "data.conductor_email": "{{user.email}}"
@@ -179,6 +179,9 @@
           "created_by_id": "{{user.id}}"
         },
         {
+          "data.owner_email": "{{user.email}}"
+        },
+        {
           "user_condition": {
             "role": "admin"
           }
@@ -189,6 +192,9 @@
       "$or": [
         {
           "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.owner_email": "{{user.email}}"
         },
         {
           "user_condition": {

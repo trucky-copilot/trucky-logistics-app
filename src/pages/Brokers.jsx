@@ -5,10 +5,11 @@ import StatusBadge from '@/components/StatusBadge';
 import DeleteConfirmModal from '@/components/DeleteConfirmModal';
 import { useOrganizationId } from '@/lib/AppStateContext';
 import { useLanguage } from '@/lib/LanguageContext';
-import { listByOrg, withOrg } from '@/lib/orgScope';
+import { listByOrg } from '@/lib/orgScope';
 import { useProfile } from '@/lib/ProfileContext';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import DemoLimitModal from '@/components/DemoLimitModal';
+import { crearRegistro, esLimiteDelPlan } from '@/lib/createRecord';
 
 function ScoreDots({ score, max = 10 }) {
   const filled = Math.round((score || 0));
@@ -236,17 +237,14 @@ export default function Brokers() {
           profile_id: editBroker.profile_id || activeProfileId || '1',
         });
       } else {
-        const created = await base44.entities.Broker.create(
-          withOrg(orgId, {
-            ...data,
-            profile_id: activeProfileId || '1',
-          })
+        const created = await crearRegistro('Broker', { ...data }, { orgId, profileId: activeProfileId || '1' }
         );
         addBrokerToProfile(created.id);
       }
       setShowForm(false); setEditBroker(null); loadData();
     } catch (err) {
       console.error('Error guardando broker:', err);
+      if (esLimiteDelPlan(err)) { setShowForm(false); setShowLimitModal(true); return; }
       alert('Error al guardar: ' + (err?.message || 'intente de nuevo'));
     }
   };

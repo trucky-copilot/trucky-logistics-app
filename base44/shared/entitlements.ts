@@ -136,3 +136,32 @@ export async function authorizePlanFeature(
 
   return { allowed: true, plan };
 }
+
+/**
+ * F1/F4 (pruebas de seguridad 30-nov): plan de la cuenta sin mirar un módulo,
+ * para crear registros con el tope del plan. Misma regla que authorizePlanFeature:
+ * suscripción real verificada, o demo vigente; demo vencida = no autorizada.
+ */
+export async function authorizePlanAccess(base44: any, user: any): Promise<Authorization> {
+  try{
+    const live=await livePlanForUser(base44,user,{});
+    if(live.managed){
+      if(!live.allowed)return {allowed:false,plan:'demo',code:live.code,error:'No se pudo autorizar una suscripción real válida para esta cuenta.'};
+      return {allowed:true,plan:live.plan,organizationId:live.organizationId,subscriptionId:live.subscriptionId};
+    }
+  }catch{return {allowed:false,plan:'demo',code:'ENTITLEMENT_UNAVAILABLE',error:'No se pudo verificar la suscripción. Intenta más tarde.'};}
+  let plan: PlanType;
+  let trialEndsAt: string | null;
+  try {
+    ({ plan, trialEndsAt } = await resolvePlan(base44, user));
+  } catch {
+    return { allowed: false, plan: 'demo', code: 'ENTITLEMENT_UNAVAILABLE', error: 'No pudimos verificar tu plan. Intenta de nuevo en unos segundos.' };
+  }
+  if (plan === 'demo') {
+    const endsAt = trialEndsAt ? Date.parse(trialEndsAt) : NaN;
+    if (Number.isNaN(endsAt) || endsAt <= Date.now()) {
+      return { allowed: false, plan, code: 'TRIAL_EXPIRED', error: 'Tu periodo de prueba terminó. Activa un plan para continuar.' };
+    }
+  }
+  return { allowed: true, plan };
+}

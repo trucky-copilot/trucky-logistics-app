@@ -1,0 +1,31 @@
+{
+  "name": "PlanLimit",
+  "type": "object",
+  "properties": {
+    "plan": {
+      "type": "string",
+      "enum": ["demo", "plan_29", "plan_99", "admin"],
+      "description": "Plan al que aplica el límite"
+    },
+    "recurso": {
+      "type": "string",
+      "enum": ["FLEET", "DRIVERS", "BROKERS", "LOADS", "PROFILES", "DOCUMENTS_PER_MONTH", "CHAT_MESSAGES"],
+      "description": "Qué se limita: camiones, conductores, brokers, cargas, perfiles, documentos por mes o mensajes de chat"
+    },
+    "limite": {
+      "type": "number",
+      "description": "Cantidad máxima. Vacío = ilimitado. Si no hay fila, se usa el valor por defecto del código (base44/shared/planLimits.ts)."
+    },
+    "actualizado_por": {
+      "type": "string",
+      "description": "Correo de quien hizo el último cambio"
+    }
+  },
+  "required": ["plan", "recurso"],
+  "rls": {
+    "create": { "user_condition": { "role": "admin" } },
+    "read": null,
+    "update": { "user_condition": { "role": "admin" } },
+    "delete": { "user_condition": { "role": "admin" } }
+  }
+}

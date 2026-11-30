@@ -7,6 +7,8 @@ export function validateLivePlan(org:any,sub:any,prices:{owner_op?:string;fleet?
  const customer=typeof sub?.customer==='string'?sub.customer:sub?.customer?.id;
  if(sub?.id!==org.stripe_live_subscription_id||sub.livemode!==true||sub.metadata?.org_id!==org.id||customer!==org.stripe_live_customer_id)return fail('LIVE_SUBSCRIPTION_MISMATCH');
  if(sub.status!=='active'||sub.trial_end&&sub.trial_end>Date.now()/1000)return fail('LIVE_PAYMENT_REQUIRED');
+ // F5: contracargo abierto o perdido en Stripe = acceso suspendido (disputeCheck.ts).
+ if(sub.paymentDisputed===true)return fail('LIVE_PAYMENT_DISPUTED');
  if(!/^price_[A-Za-z0-9]+$/.test(prices.owner_op||'')||!/^price_[A-Za-z0-9]+$/.test(prices.fleet||'')||prices.owner_op===prices.fleet)return fail('LIVE_PRICES_REQUIRED');
  const items=sub.items?.data;if(!Array.isArray(items)||items.length!==1||sub.items?.has_more||items[0].quantity!==1)return fail('LIVE_PLAN_MISMATCH');
  const price=items[0].price;

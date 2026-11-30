@@ -393,6 +393,12 @@ export default function DocumentAnalyzer() {
       const status = err?.response?.status;
       // Si el servidor explica el motivo, se muestra tal cual (no se tapa con el genérico).
       const motivo = err?.response?.data?.error;
+      // F2: el servidor cuenta los documentos del mes; al llegar al tope, el aviso del plan.
+      if (err?.response?.data?.code === 'DOCUMENT_LIMIT_REACHED') {
+        setShowLimitModal(true);
+        setError(isEsLocal ? 'Llegaste al límite de documentos verificados este mes en tu plan.' : 'You reached your plan\'s monthly limit of verified documents.');
+        return;
+      }
       setError(status === 400 && motivo
         ? motivo
         : status === 400

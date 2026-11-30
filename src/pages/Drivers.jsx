@@ -6,9 +6,10 @@ import DeleteConfirmModal from '@/components/DeleteConfirmModal';
 import { useOrganizationId } from '@/lib/AppStateContext';
 import { useLanguage } from '@/lib/LanguageContext';
 import { useProfile } from '@/lib/ProfileContext';
-import { listByOrg, withOrg } from '@/lib/orgScope';
+import { listByOrg } from '@/lib/orgScope';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import DemoLimitModal from '@/components/DemoLimitModal';
+import { crearRegistro, esLimiteDelPlan } from '@/lib/createRecord';
 
 function DocAlert({ label, date }) {
   const { t } = useLanguage();
@@ -278,11 +279,7 @@ export default function Drivers() {
         });
         targetId = editDriver.id;
       } else {
-        const created = await base44.entities.Driver.create(
-          withOrg(orgId, {
-            ...data,
-            profile_id: activeProfileId || '1',
-          })
+        const created = await crearRegistro('Driver', { ...data }, { orgId, profileId: activeProfileId || '1' }
         );
         addDriverToProfile(created.id);
         targetId = created.id;
@@ -294,6 +291,7 @@ export default function Drivers() {
       setShowForm(false); setEditDriver(null); loadData();
     } catch (err) {
       console.error('Error guardando conductor:', err);
+      if (esLimiteDelPlan(err)) { setShowForm(false); setShowLimitModal(true); return; }
       alert('Error al guardar: ' + (err?.message || 'intente de nuevo'));
     }
   };

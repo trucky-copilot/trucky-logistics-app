@@ -5,8 +5,8 @@ import { base44 } from '@/api/base44Client';
 import { deriveCosts, FIXED_COST_DEFAULTS } from '@/lib/freight/costMath';
 import { Truck, Users, ChevronRight, ChevronLeft, CheckCircle2, Plus, X } from 'lucide-react';
 import { useProfile } from '@/lib/ProfileContext';
-import { withOrg } from '@/lib/orgScope';
 import { onboardingProfiles, normalizeCompany, validateCompany } from '@/lib/profileCompany';
+import { crearRegistro } from '@/lib/createRecord';
 
 /**
  * Onboarding — v4
@@ -152,7 +152,7 @@ export default function Onboarding({ onComplete }) {
         for (const f of filas) {
           const p = (perfilesDb || []).find((x) => String(x.profile_key) === f.key);
           if (p) await base44.entities.Profile.update(p.id, { name: f.company_name });
-          else await base44.entities.Profile.create(withOrg(org.id, { name: f.company_name, usuario: user.email, profile_key: f.key, is_default: f.key === '1', color: 'blue' }));
+          else await crearRegistro('Profile', { name: f.company_name, profile_key: f.key, color: 'blue' }, { orgId: org.id }); // tope del plan en el servidor
           const c = (carriersDb || []).find((x) => String(x.profile_key || '') === f.key);
           const campos = { company_name: f.company_name, mc_number: f.mc_number || null };
           if (c) await base44.entities.CarrierProfile.update(c.id, campos);

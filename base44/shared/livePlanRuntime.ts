@@ -1,5 +1,6 @@
 import {academyPlanCredit} from './academyPlanCredit.ts';
 import {paidPlanCredit} from './paidPlanCredit.ts';
+import {hasOpenDispute} from './disputeCheck.ts';
 import {createLivePlanCache} from './livePlanCache.ts';
 const cachedPlan=createLivePlanCache();
 import {resolveLivePlan} from './livePlanPolicy.ts';
@@ -32,7 +33,14 @@ export async function livePlanForUser(base44:any,user:any,options:{fresh?:boolea
     if(!(error instanceof Error)||error.message!=='PAID_PLAN_CREDIT_REQUIRED')throw error;
     credit=await academyPlanCredit(sub,invoices.data||[],prices,redis);
    }
-   return {...sub,verifiedPaidCredit:credit};
+   // F5: contracargo abierto o perdido = acceso suspendido. Si Stripe no responde a esta
+   // consulta (p. ej. la llave no tiene permiso de leer cobros), no se bloquea a nadie.
+   let paymentDisputed=false;
+   try{
+    const get=async(u:URL)=>{const r=await fetch(u,{redirect:'manual',headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(12000)});if(!r.ok||r.status>=300)throw Error('DISPUTE_CHECK_UNAVAILABLE');return r.json();};
+    paymentDisputed=await hasOpenDispute(get,typeof sub.customer==='string'?sub.customer:sub.customer?.id);
+   }catch{console.warn('[livePlan] DISPUTE_CHECK_UNAVAILABLE');}
+   return {...sub,verifiedPaidCredit:credit,paymentDisputed};
   },
  });
  return options.fresh?load():cachedPlan(cacheKey,load);

@@ -942,8 +942,8 @@ export default function MarketChat() {
       console.error('MarketChat: error al enviar mensaje:', err, serverMsg);
       if (status === 401) {
         setError(t.errorSessionExpired);
-      } else if (status === 403 && serverMsg) {
-        // Plan o demo: se muestra el motivo real (ej. "Tu periodo de prueba terminó").
+      } else if ((status === 403 || err?.response?.data?.code === 'DEMO_CHAT_LIMIT') && serverMsg) {
+        // Plan o demo: se muestra el motivo real (ej. "Tu periodo de prueba terminó" o el tope de mensajes de la demo).
         setError(serverMsg);
       } else if (status) {
         setError(serverMsg ? `${t.errorStatus(status)} — ${serverMsg}` : t.errorStatus(status));

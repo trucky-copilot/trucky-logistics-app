@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './AuthContext';
 import { base44 } from '@/api/base44Client';
 import { useAppState } from '@/lib/AppStateContext';
-import { withOrg } from '@/lib/orgScope';
+import { crearRegistro } from '@/lib/createRecord';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import { useLanguage } from '@/lib/LanguageContext';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
@@ -89,14 +89,8 @@ export function ProfileProvider({ children }) {
           });
         } else {
           // No profiles in backend, create default
-          const defaultProfile = {
-            name: 'Perfil 1',
-            usuario: user.email,
-            profile_key: '1',
-            is_default: true,
-            color: 'blue'
-          };
-          const created = await base44.entities.Profile.create(withOrg(organization.id, defaultProfile));
+          // Se crea en el servidor (crearRegistro), que hace cumplir el tope de perfiles del plan.
+          const created = await crearRegistro('Profile', { name: 'Perfil 1', profile_key: '1', color: 'blue' }, { orgId: organization.id });
           setProfiles([{ id: '1', name: 'Perfil 1', dbId: created.id }]);
         }
       } catch (err) {
@@ -130,22 +124,19 @@ export function ProfileProvider({ children }) {
     setProfiles(prev => [...prev, newProfile]);
     setActiveProfileId(newId);
 
-    // Save to backend
+    // Save to backend: el servidor (crearRegistro) hace cumplir el tope de perfiles del plan.
     try {
-      const created = await base44.entities.Profile.create(withOrg(organization.id, {
-        name: trimmed,
-        usuario: user.email,
-        profile_key: newId,
-        is_default: false,
-        color: 'blue'
-      }));
+      const created = await crearRegistro('Profile', { name: trimmed, profile_key: newId, color: 'blue' }, { orgId: organization.id });
       
       // Update with DB ID
       setProfiles(prev => prev.map(p => p.id === newId ? { ...p, dbId: created.id } : p));
       return true;
     } catch (err) {
       console.error('Error creating profile in backend', err);
-      return true;
+      // No se creó (p. ej. tope del plan): se quita el perfil que se mostró de forma optimista.
+      setProfiles(prev => prev.filter(p => p.id !== newId));
+      setActiveProfileId(prev => (prev === newId ? (profiles[0]?.id || '1') : prev));
+      return false;
     }
   };
 

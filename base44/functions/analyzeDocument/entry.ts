@@ -3,6 +3,9 @@ import { completarCostosIniciales } from '../../shared/initialCostConfig.ts';
 import { authorizePlanFeature } from '../../shared/entitlements.ts';
 import { limpiarPlaceholders, ventanaHoras, esEmpresaPropia, soloDigitos } from './rules.ts';
 import { safeProfileKey, carrierForProfile } from '../../shared/profileCarrier.ts';
+import { loadPlanLimits, limitFor } from '../../shared/planLimits.ts';
+import { consumeUsage, docsKey, DOCS_TTL } from '../../shared/usageCounter.ts';
+import { liveBillingRedis } from '../../shared/livePlanRuntime.ts';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DETECCIÓN SIN IA — Regex sobre el texto crudo
@@ -973,6 +976,8 @@ function calcularConfidence(datos) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 Deno.serve(async (req) => {
+  // F2: cupo de documentos del mes reservado para esta verificación (se devuelve si falla).
+  let cupoDocs = null;
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -1159,12 +1164,25 @@ Deno.serve(async (req) => {
       // Si el caché existe pero está desactualizado, se ignora y se reprocesa
     }
 
+    // ── PASO 3d: Cupo de documentos del mes, contado en el servidor (F2) ──────
+    // Antes solo lo contaba la pantalla. Un documento que ya estaba en caché no
+    // llega hasta aquí, así que no gasta cupo.
+    const limitesPlan = await loadPlanLimits(base44.asServiceRole.entities);
+    cupoDocs = await consumeUsage(liveBillingRedis, docsKey(user.email), limitFor(limitesPlan, access.plan, 'DOCUMENTS_PER_MONTH'), DOCS_TTL);
+    if (!cupoDocs.allowed) {
+      return Response.json({
+        code: 'DOCUMENT_LIMIT_REACHED',
+        error: `Llegaste al límite de ${cupoDocs.limit} documentos verificados este mes en tu plan. Activa un plan superior o espera al próximo mes.`,
+      }, { status: 429 });
+    }
+
     // ── PASO 4: Si el texto es ambiguo, verificar con IA si es documento válido ─
     if (tipoDetectado === 'ambiguous') {
       const typeCheck = await base44.asServiceRole.integrations.Core.InvokeLLM({
         prompt: `Is this text a trucking Rate Confirmation or Delivery Order? Answer ONLY "yes" or "no".\n\n${documentText.slice(0, 400)}`,
       });
       if (typeof typeCheck === 'string' && typeCheck.toLowerCase().trim().startsWith('no')) {
+        await cupoDocs?.release(); // no era un documento válido: no gasta cupo
         return Response.json({
           error: 'Solo proceso Rate Confirmations y Delivery Orders. No se aceptan documentos bancarios ni sensibles.'
         }, { status: 400 });
@@ -1307,6 +1325,7 @@ Deno.serve(async (req) => {
     });
 
   } catch (error) {
+    await cupoDocs?.release(); // la verificación falló: no gasta cupo
     return Response.json({ error: error.message }, { status: 500 });
   }
 });

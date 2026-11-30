@@ -7,10 +7,11 @@ import LoadForm from '@/components/LoadForm';
 import DeleteConfirmModal from '@/components/DeleteConfirmModal';
 import { useOrganizationId, useAppState } from '@/lib/AppStateContext';
 import { useLanguage } from '@/lib/LanguageContext';
-import { listByOrg, withOrg } from '@/lib/orgScope';
+import { listByOrg } from '@/lib/orgScope';
 import { useProfile } from '@/lib/ProfileContext';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import DemoLimitModal from '@/components/DemoLimitModal';
+import { crearRegistro, esLimiteDelPlan } from '@/lib/createRecord';
 import { useToast } from '@/components/ui/use-toast';
 import { ToastAction } from '@/components/ui/toast';
 import { onlyActiveProfile, buildDriverOptions, storeDispatchDraft } from '@/lib/driverAssignment';
@@ -211,7 +212,7 @@ export default function Loads() {
       if (editLoad) {
         saved = await base44.entities.Load.update(editLoad.id, payload);
       } else {
-        saved = await base44.entities.Load.create(withOrg(orgId, payload));
+        saved = await crearRegistro('Load', payload, { orgId, profileId: payload.profile_id });
         addLoadToProfile(saved.id);
       }
 
@@ -244,6 +245,7 @@ export default function Loads() {
       loadData();
     } catch (err) {
       console.error('Error guardando carga:', err);
+      if (esLimiteDelPlan(err)) { setShowForm(false); setShowLimitModal(true); return; }
       alert('Error al guardar la carga: ' + (err?.message || 'intente de nuevo'));
     }
   };

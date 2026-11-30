@@ -3,6 +3,7 @@ import { useAuth } from './AuthContext';
 import { useAppState } from './AppStateContext';
 import { base44 } from '@/api/base44Client';
 import { matrixFromRows } from '../../base44/shared/planModules.ts';
+import { limitsFromRows } from '../../base44/shared/planLimits.ts';
 
 const DemoContext = createContext(null);
 
@@ -61,11 +62,16 @@ export const DEMO_LIMITS = PLAN_LIMITS.demo;
 
 // Ticket 101: qué módulos ve cada plan sale de la tabla PlanModule (misma regla
 // que usa el servidor en shared/planModules.ts). Los cupos siguen arriba.
-export function withPlanModules(matrix) {
+// Los cupos (camiones, cargas, documentos, mensajes…) salen de la tabla PlanLimit,
+// la misma que hace cumplir el servidor (shared/planLimits.ts). null = ilimitado.
+export function withPlanModules(matrix, limitRows = []) {
+  const db = limitsFromRows(limitRows);
   const out = {};
   for (const [plan, limits] of Object.entries(PLAN_LIMITS)) {
+    const cupos = {};
+    for (const [k, v] of Object.entries(db[plan] || {})) cupos[k] = v === null ? Infinity : v;
     const m = matrix?.[plan];
-    out[plan] = m ? { ...limits, EMAIL_MODULE: m.email_module === true } : limits;
+    out[plan] = { ...limits, ...cupos, ...(m ? { EMAIL_MODULE: m.email_module === true } : {}) };
   }
   return out;
 }
@@ -132,15 +138,20 @@ export function DemoProvider({ children }) {
 
   // Matriz de módulos por plan (tabla PlanModule). Sin datos: la de por defecto.
   const [planModuleRows, setPlanModuleRows] = useState([]);
+  const [planLimitRows, setPlanLimitRows] = useState([]);
   useEffect(() => {
     let active = true;
     if (!userEmail) return;
     base44.entities.PlanModule.list()
       .then((rows) => { if (active) setPlanModuleRows(Array.isArray(rows) ? rows : []); })
       .catch(() => {});
+    // Cupos por plan (tabla PlanLimit). Sin filas o si falla: los valores por defecto.
+    base44.entities.PlanLimit.list()
+      .then((rows) => { if (active) setPlanLimitRows(Array.isArray(rows) ? rows : []); })
+      .catch(() => {});
     return () => { active = false; };
   }, [userEmail]);
-  const planLimits = useMemo(() => withPlanModules(matrixFromRows(planModuleRows)), [planModuleRows]);
+  const planLimits = useMemo(() => withPlanModules(matrixFromRows(planModuleRows), planLimitRows), [planModuleRows, planLimitRows]);
 
   // Resolución de Plan Activo
   const planType = useMemo(() => {
