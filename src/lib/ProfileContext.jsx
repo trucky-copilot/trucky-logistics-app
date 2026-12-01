@@ -244,10 +244,23 @@ export function ProfileProvider({ children }) {
   );
 }
 
+// Valor seguro cuando el contexto todavía no está disponible (p. ej. el selector
+// se montó antes de que el proveedor terminara de cargar). Antes esto lanzaba un
+// error y tumbaba toda la pantalla; ahora el selector muestra "Cargando perfil…".
+const EMPTY_PROFILE_CONTEXT = {
+  profiles: [],
+  activeProfileId: null,
+  activeProfile: null,
+  addProfile: async () => false,
+  renameProfile: async () => false,
+  deleteProfile: async () => {},
+  switchProfile: () => false,
+  setUnsavedChanges: () => {},
+  maxProfilesAllowed: 1,
+  reloadProfiles: () => {},
+  loading: true,
+};
+
 export function useProfile() {
-  const context = useContext(ProfileContext);
-  if (!context) {
-    throw new Error('useProfile must be used within a ProfileProvider');
-  }
-  return context;
+  return useContext(ProfileContext) || EMPTY_PROFILE_CONTEXT;
 }
