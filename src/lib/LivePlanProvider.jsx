@@ -6,6 +6,8 @@ import {createLivePlanRefresh} from './livePlanRefresh.mjs';
 import {useDemo} from './DemoContext';
 import {livePlanView} from './livePlanView.mjs';
 import ActivatingAccountScreen from '@/components/ActivatingAccountScreen';
+import SubscriptionBlockedScreen from '@/components/SubscriptionBlockedScreen';
+import {useLanguage} from './LanguageContext';
 const Context=createContext({managed:false});
 export const useLivePlan=()=>useContext(Context);
 export function LivePlanProvider({children}){
@@ -35,12 +37,15 @@ export function useEffectivePlan(){
 }
 export function LivePlanBoundary({children}){
  const live=useLivePlan();
+ const {user,logout}=useAuth();const {locale}=useLanguage();
+ // Cerrar sesión desde el bloqueo (igual que la pantalla de demo vencida).
+ const salir=()=>{try{['base44_access_token','token','base44_token','base44_user_id','base44_app_id'].forEach(k=>localStorage.removeItem(k));sessionStorage.clear();}catch{/* nada */}logout(false);window.location.replace('/');};
  // Sin pantalla "Verificando cuenta…": la app abre de una vez. Si luego la cuenta
  // resulta bloqueada se muestra el aviso; el servidor igual valida cada operación.
  if(live.loading)return <>{children}</>;
  // A transient error is a notice, not a fake subscription denial. Server gates
  // remain authoritative and reject unverified protected operations.
  if(live.managed&&live.blocked&&live.checkoutPending)return <ActivatingAccountScreen />;
- if(live.managed&&live.blocked)return <main className="min-h-screen flex items-center justify-center p-6"><section className="max-w-md space-y-4 border rounded-xl p-6"><h1 className="text-xl font-semibold">{live.code==='LIVE_PAYMENT_DISPUTED'?'Acceso suspendido':live.code==='LIVE_PAYMENT_REQUIRED'?'Tu suscripción no está activa':'Verifica tu suscripción'}</h1><p>{live.code==='LIVE_PAYMENT_DISPUTED'?'Hay un reclamo (contracargo) abierto sobre el pago de esta cuenta. El acceso vuelve cuando se resuelva; escríbenos desde trucky-ai.com.':live.code==='LIVE_PAYMENT_REQUIRED'?'La suscripción de esta cuenta fue cancelada o tiene un pago pendiente. Para volver a usar Trucky, escríbenos desde trucky-ai.com. No crees otra suscripción.':'No pudimos confirmar una suscripción vigente para esta cuenta y empresa. No crees otra si ya pagaste.'}</p><p role="status">{live.code}</p><a className="block underline" href="https://www.trucky-ai.com">Volver a Trucky web</a></section></main>;
- return <>{live.unavailable&&<div role="status">No pudimos actualizar el estado de tu plan. Reintentaremos sin cerrar tu sesión.</div>}{children}</>;
+ if(live.managed&&live.blocked)return <SubscriptionBlockedScreen code={live.code} locale={locale} email={user?.email||''} onLogout={salir}/>;
+ return <>{live.unavailable&&<div role="status" className="fixed top-3 left-1/2 -translate-x-1/2 z-50 max-w-md w-[calc(100%-2rem)] rounded-xl border border-border bg-t-bg-surface px-4 py-2.5 text-xs text-muted-foreground shadow-popover text-center">{locale==='en'?'We could not refresh your plan status. We will retry without signing you out.':'No pudimos actualizar el estado de tu plan. Reintentaremos sin cerrar tu sesión.'}</div>}{children}</>;
 }
