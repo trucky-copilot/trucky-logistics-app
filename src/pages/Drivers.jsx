@@ -10,6 +10,7 @@ import { listByOrg } from '@/lib/orgScope';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import DemoLimitModal from '@/components/DemoLimitModal';
 import { crearRegistro, esLimiteDelPlan } from '@/lib/createRecord';
+import { soloTelefono, soloNombre } from '@/lib/fieldRules';
 
 function DocAlert({ label, date }) {
   const { t } = useLanguage();
@@ -97,19 +98,19 @@ function DriverForm({ driver, onSave, onClose, existingDrivers = [] }) {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">{t.drivers.name} *</label>
-              <input required value={form.nombre} onChange={e => set('nombre', e.target.value)}
+              <input required value={form.nombre} onChange={e => set('nombre', soloNombre(e.target.value))}
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">{t.drivers.lastName}</label>
-              <input value={form.apellido} onChange={e => set('apellido', e.target.value)}
+              <input value={form.apellido} onChange={e => set('apellido', soloNombre(e.target.value))}
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">{t.drivers.phone}</label>
-              <input type="tel" inputMode="tel" value={form.telefono} onChange={e => { set('telefono', e.target.value); setFormError(''); }}
+              <input type="tel" inputMode="tel" value={form.telefono} onChange={e => { set('telefono', soloTelefono(e.target.value)); setFormError(''); }}
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
             <div>

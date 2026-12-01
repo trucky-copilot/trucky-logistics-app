@@ -14,6 +14,7 @@ import { crearRegistro, esLimiteDelPlan } from '@/lib/createRecord';
 import { useToast } from '@/components/ui/use-toast';
 import AssignLoadModal from '@/components/AssignLoadModal';
 import { assignmentFields, storeDispatchDraft } from '@/lib/driverAssignment';
+import { soloNombre } from '@/lib/fieldRules';
 import {
   AUTOMATION_PENDING_DISPATCH_LOAD_KEY,
   AUTOMATION_FLEET_TO_EMAIL_DRAFT_KEY,
@@ -127,7 +128,7 @@ function TruckForm({ truck, onSave, onClose }) {
           </div>
           <div>
             <label className="text-xs text-muted-foreground mb-1 block">{t.fleet.assignedDriver}</label>
-            <input value={form.conductor_nombre} onChange={e => set('conductor_nombre', e.target.value)}
+            <input value={form.conductor_nombre} onChange={e => set('conductor_nombre', soloNombre(e.target.value))}
               className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
           </div>
           <div className="grid grid-cols-2 gap-3">

@@ -5,6 +5,7 @@ import { useLanguage } from '@/lib/LanguageContext';
 import DriverSelect, { canAssign } from '@/components/DriverSelect';
 import { assignmentFields } from '@/lib/driverAssignment';
 import { base44 } from '@/api/base44Client';
+import { soloHora } from '@/lib/fieldRules';
 
 // M2 (QA): texto plano. Se quita cualquier etiqueta HTML (<img onerror=…>, <script>…)
 // antes de guardar. React ya escapa al mostrar, pero no se debe almacenar marcado.
@@ -302,12 +303,12 @@ export default function LoadForm({ load, onSave, onClose, driverOptions = [] }) 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">{isEs ? 'Hora de recogida' : 'Pickup time'}</label>
-              <input value={form.hora_recogida || ''} onChange={e => set('hora_recogida', e.target.value)} placeholder="08:00"
+              <input value={form.hora_recogida || ''} inputMode="numeric" onChange={e => set('hora_recogida', soloHora(e.target.value))} placeholder="08:00"
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">{isEs ? 'Hora de entrega' : 'Delivery time'}</label>
-              <input value={form.hora_entrega || ''} onChange={e => set('hora_entrega', e.target.value)} placeholder="15:00"
+              <input value={form.hora_entrega || ''} inputMode="numeric" onChange={e => set('hora_entrega', soloHora(e.target.value))} placeholder="15:00"
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
             <div className="col-span-2 sm:col-span-1">

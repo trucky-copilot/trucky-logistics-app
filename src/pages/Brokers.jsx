@@ -10,6 +10,7 @@ import { useProfile } from '@/lib/ProfileContext';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import DemoLimitModal from '@/components/DemoLimitModal';
 import { crearRegistro, esLimiteDelPlan } from '@/lib/createRecord';
+import { soloDigitos, soloTelefono, soloNombre } from '@/lib/fieldRules';
 
 function ScoreDots({ score, max = 10 }) {
   const filled = Math.round((score || 0));
@@ -68,19 +69,19 @@ function BrokerForm({ broker, onSave, onClose }) {
             </div>
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">MC Number</label>
-              <input value={form.mc_number} onChange={e => set('mc_number', e.target.value)}
+              <input value={form.mc_number} inputMode="numeric" onChange={e => set('mc_number', soloDigitos(e.target.value))}
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">{t.brokers.contact}</label>
-              <input value={form.contacto} onChange={e => set('contacto', e.target.value)}
+              <input value={form.contacto} onChange={e => set('contacto', soloNombre(e.target.value))}
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">{t.brokers.phone}</label>
-              <input value={form.telefono} onChange={e => set('telefono', e.target.value)}
+              <input value={form.telefono} type="tel" inputMode="tel" onChange={e => set('telefono', soloTelefono(e.target.value))}
                 className="w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50" />
             </div>
           </div>
