@@ -20,6 +20,14 @@ import { effectiveRate, effectiveRpm, estimateProfit } from '@/lib/loadRate';
 import { weekRange, monthRange, inRange, availableMonths, isMonthClosed, periodTotals } from '@/lib/loadPeriods';
 import { downloadMonthlyLoadsPdf } from '@/lib/loadsMonthlyPdf';
 
+// Rango de fechas del periodo elegido ('all:' = sin corte, devuelve null).
+function rangeForPeriod(period) {
+  const [type, value] = String(period || '').split(':');
+  if (type === 'all') return null;
+  if (type === 'month') return monthRange(...value.split('-').map((v, i) => Number(v) - i));
+  return weekRange(new Date(), Number(value));
+}
+
 export default function Loads() {
   const orgId = useOrganizationId();
   const { t, locale } = useLanguage();
@@ -166,16 +174,17 @@ export default function Loads() {
   // Periodo elegido (semana actual, semana anterior o un mes del historial).
   const months = availableMonths(allLoads);
   const [periodType, periodValue] = period.split(':');
-  const range = periodType === 'month'
-    ? monthRange(...periodValue.split('-').map((v, i) => Number(v) - i))
-    : weekRange(new Date(), Number(periodValue));
-  const periodLoads = allLoads.filter(l => inRange(l, range));
+  const range = rangeForPeriod(period);
+  // 'Todas las cargas': sin corte de fechas (incluye las recién creadas con fecha futura o pasada).
+  const periodLoads = range ? allLoads.filter(l => inRange(l, range)) : allLoads;
   const filtered = filter === 'all' ? periodLoads : periodLoads.filter(l => l.tipo_cliente === filter || l.estado === filter || l.resultado === filter);
   const totals = periodTotals(filtered);
   const monthLabel = (y, m) => new Date(y, m, 1).toLocaleDateString(isEs ? 'es-CO' : 'en-US', { month: 'long', year: 'numeric' });
   const fmtDay = (d) => d.toLocaleDateString(isEs ? 'es-CO' : 'en-US', { day: 'numeric', month: 'short' });
-  const lastDay = new Date(range.end); lastDay.setDate(lastDay.getDate() - 1);
-  const rangeLabel = `${fmtDay(range.start)} – ${fmtDay(lastDay)}`;
+  const lastDay = range ? new Date(range.end) : null; if (lastDay) lastDay.setDate(lastDay.getDate() - 1);
+  const rangeLabel = range
+    ? `${fmtDay(range.start)} – ${fmtDay(lastDay)}`
+    : (isEs ? `${allLoads.length} cargas en total` : `${allLoads.length} loads in total`);
   const selMonth = periodType === 'month' ? periodValue.split('-').map(Number) : null; // [año, mes 1-12]
   const monthClosed = selMonth ? isMonthClosed(selMonth[0], selMonth[1] - 1) : false;
 
@@ -214,6 +223,10 @@ export default function Loads() {
       } else {
         saved = await crearRegistro('Load', payload, { orgId, profileId: payload.profile_id });
         addLoadToProfile(saved.id);
+        // Si la fecha de la carga cae fuera del periodo que se está viendo, se pasa a
+        // "Todas las cargas" para que la carga recién creada se vea de inmediato.
+        const rangoActual = rangeForPeriod(period);
+        if (rangoActual && !inRange(saved, rangoActual)) setPeriod('all:');
       }
 
       // Si se asignó un conductor NUEVO, dejar listo el borrador (no se envía solo).
@@ -298,6 +311,7 @@ export default function Loads() {
           aria-label={isEs ? 'Periodo' : 'Period'}
           className="h-9 rounded-full bg-card border border-border px-3 text-xs font-semibold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
         >
+          <option value="all:">{isEs ? 'Todas las cargas' : 'All loads'}</option>
           <option value="week:0">{isEs ? 'Esta semana' : 'This week'}</option>
           <option value="week:-1">{isEs ? 'Semana anterior' : 'Last week'}</option>
           <optgroup label={isEs ? 'Historial por mes' : 'Monthly history'}>

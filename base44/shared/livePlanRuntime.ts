@@ -19,6 +19,10 @@ export async function livePlanForUser(base44:any,user:any,options:{fresh?:boolea
    const r=await fetch(url,{redirect:'manual',headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(12000)}).catch(()=>{throw Error('LIVE_SUBSCRIPTION_UNAVAILABLE');});
    if(!r.ok||r.status>=300)throw Error('LIVE_SUBSCRIPTION_UNAVAILABLE');
    const sub=await r.json();
+   // Cancelada, impaga o vencida: no se calcula el crédito pagado. La política responde
+   // LIVE_PAYMENT_REQUIRED y la app muestra el bloqueo. Antes, una suscripción ACADEMY
+   // cancelada (factura de $0) lanzaba un error y la app reintentaba sin fin.
+   if(sub.status!=='active')return {...sub,verifiedPaidCredit:null,paymentDisputed:false};
    const invoicesUrl=new URL('https://api.stripe.com/v1/invoices');invoicesUrl.searchParams.set('subscription',id);invoicesUrl.searchParams.set('status','paid');invoicesUrl.searchParams.set('limit','100');
    // Expand only invoice discounts, so the free-month exception verifies the actual coupon.
    if(sub.metadata?.academy_offer==='ACADEMY')invoicesUrl.searchParams.append('expand[]','data.discounts');
