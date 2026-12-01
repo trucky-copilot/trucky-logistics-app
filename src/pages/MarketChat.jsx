@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Send, Bot, Plus, Loader2, Zap, History, X, AlertTriangle, Copy, Check, Mail, CheckCircle2 } from 'lucide-react';
+import { Send, Bot, Plus, Loader2, Zap, History, X, AlertTriangle, Copy, Check, Mail, CheckCircle2, Mic, MicOff } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useAppState, useOrganizationId } from '@/lib/AppStateContext';
 import { useLanguage } from '@/lib/LanguageContext';
@@ -9,6 +9,7 @@ import ReactMarkdown from 'react-markdown';
 import MarketAdvisorCard from '@/components/MarketAdvisorCard';
 import { useProfile } from '@/lib/ProfileContext';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
+import { useVoiceInput } from '@/lib/useVoiceInput';
 import { sendEmailWithAutoAuth, connectGmail, getStoredGoogleAuth, GMAIL_NOT_CONNECTED } from '@/lib/googleAuthHelper';
 
 const SESSION_KEY = 'trucky_chat_session';
@@ -353,6 +354,7 @@ export default function MarketChat() {
   const { isDemoUser, limits } = useDemo();
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
+  const voz = useVoiceInput({ locale, onText: setInput });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [costConfig, setCostConfig] = useState(null);
@@ -797,6 +799,7 @@ export default function MarketChat() {
   const isChatLimitReached = maxMessages !== Infinity && userMessagesCount >= maxMessages;
 
   const sendMessage = async (text) => {
+    if (voz.listening) voz.stop();
     if (isChatLimitReached) {
       toast?.({
         title: locale === 'en' ? 'Message Limit Reached' : 'Límite de mensajes alcanzado',
@@ -1244,6 +1247,18 @@ export default function MarketChat() {
                   style={{ minHeight: '54px', maxHeight: '140px' }}
                 />
               </div>
+              {voz.supported && (
+                <button
+                  type="button"
+                  onClick={() => (voz.listening ? voz.stop() : voz.start(input))}
+                  disabled={loading || translatingHistory || isChatLimitReached}
+                  title={voz.listening ? (locale === 'en' ? 'Stop' : 'Detener') : (locale === 'en' ? 'Speak' : 'Hablar')}
+                  aria-label={voz.listening ? (locale === 'en' ? 'Stop dictation' : 'Detener dictado') : (locale === 'en' ? 'Voice message' : 'Mensaje de voz')}
+                  className={`w-11 h-11 mb-[5px] rounded-full flex items-center justify-center flex-shrink-0 transition-colors disabled:opacity-50 ${voz.listening ? 'bg-red-500 text-white animate-pulse' : 'bg-t-bg-surface-raised text-t-text-accent hover:bg-t-bg-input'}`}
+                >
+                  {voz.listening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+                </button>
+              )}
               <button
                 onClick={() => sendMessage()}
                 disabled={!input.trim() || loading || translatingHistory || isChatLimitReached}
@@ -1252,6 +1267,16 @@ export default function MarketChat() {
                 <Send className="w-5 h-5" />
               </button>
             </div>
+            {voz.listening && (
+              <p className="mt-1.5 text-[11px] text-red-400">{locale === 'en' ? 'Listening… tap the mic to stop, then review and send.' : 'Escuchando… toca el micrófono para terminar, revisa el texto y envía.'}</p>
+            )}
+            {voz.error && (
+              <p className="mt-1.5 text-[11px] text-red-400">
+                {voz.error === 'mic'
+                  ? (locale === 'en' ? 'Allow microphone access in your browser to dictate.' : 'Permite el micrófono en el navegador para dictar.')
+                  : (locale === 'en' ? 'Could not transcribe. Try again or type your message.' : 'No se pudo transcribir. Intenta de nuevo o escribe tu mensaje.')}
+              </p>
+            )}
           </div>
         )}
       </div>
