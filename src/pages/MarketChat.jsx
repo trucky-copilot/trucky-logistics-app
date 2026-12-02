@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Send, Bot, Plus, Loader2, Zap, History, X, AlertTriangle, Copy, Check, Mail, CheckCircle2, Mic, MicOff } from 'lucide-react';
+import { Send, Bot, Plus, Loader2, Zap, History, X, AlertTriangle, Copy, Check, Mail, CheckCircle2, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useAppState, useOrganizationId } from '@/lib/AppStateContext';
 import { useLanguage } from '@/lib/LanguageContext';
@@ -10,6 +10,8 @@ import MarketAdvisorCard from '@/components/MarketAdvisorCard';
 import { useProfile } from '@/lib/ProfileContext';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import { useVoiceInput } from '@/lib/useVoiceInput';
+import { leer, callar, puedeLeer } from '@/lib/speakText';
+import { usePrefs } from '@/pages/settings/sections/PreferenceControls';
 import { sendEmailWithAutoAuth, connectGmail, getStoredGoogleAuth, GMAIL_NOT_CONNECTED } from '@/lib/googleAuthHelper';
 
 const SESSION_KEY = 'trucky_chat_session';
@@ -355,6 +357,14 @@ export default function MarketChat() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const voz = useVoiceInput({ locale, onText: setInput });
+  // PM-02: modo conducción (misma preferencia que Configuración → Accesibilidad).
+  const [prefs, updatePrefs] = usePrefs();
+  const conduccion = Boolean(prefs.accesibilidad?.modo_conduccion);
+  const conduccionRef = useRef(conduccion);
+  conduccionRef.current = conduccion;
+  useEffect(() => { if (!conduccion) callar(); }, [conduccion]);
+  useEffect(() => () => callar(), []);
+  const toggleConduccion = () => updatePrefs('accesibilidad', { modo_conduccion: !conduccion });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [costConfig, setCostConfig] = useState(null);
@@ -800,6 +810,7 @@ export default function MarketChat() {
 
   const sendMessage = async (text) => {
     if (voz.listening) voz.stop();
+    callar();
     if (isChatLimitReached) {
       toast?.({
         title: locale === 'en' ? 'Message Limit Reached' : 'Límite de mensajes alcanzado',
@@ -925,6 +936,7 @@ export default function MarketChat() {
           translations: { [locale]: cleanContent },
           ...(res.data.structuredData && { structuredData: res.data.structuredData })
         };
+        if (conduccionRef.current) leer(cleanContent, locale);
         const updatedMessages = [...newMessages, assistantMsg];
         setMessages(updatedMessages);
 
@@ -966,6 +978,7 @@ export default function MarketChat() {
   };
 
   const startNew = async () => {
+    callar();
     pendingSaveRef.current = null;
     const user = await base44.auth.me();
     const lsKey = `chat_session_profile_${user.email}_${activeProfileId}`;
@@ -1050,6 +1063,18 @@ export default function MarketChat() {
       {/* Header */}
       <div className="px-4 lg:px-8 pt-5 lg:pt-6 pb-4 flex-shrink-0">
       <PageHeader icon={Zap} title={t.headerTitle} subtitle={t.headerSubtitle}>
+          {puedeLeer() && (
+            <button
+              type="button"
+              onClick={toggleConduccion}
+              aria-pressed={conduccion}
+              title={conduccion ? (locale === 'en' ? 'Driving mode on: answers are read aloud' : 'Modo conducción activo: las respuestas se leen en voz alta') : (locale === 'en' ? 'Driving mode: read answers aloud' : 'Modo conducción: leer las respuestas en voz alta')}
+              className={`flex items-center gap-2 h-10 lg:h-11 px-4 rounded-full text-sm font-medium transition-colors ${conduccion ? 'bg-t-action-primary text-t-text-on-accent' : 'bg-t-action-secondary hover:bg-t-action-secondary-hover text-t-text-primary'}`}
+            >
+              {conduccion ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              <span className="hidden md:inline">{locale === 'en' ? 'Driving' : 'Conducción'}</span>
+            </button>
+          )}
           <button
             onClick={openHistory}
             className="flex items-center gap-2 h-10 lg:h-11 px-4 lg:px-6 rounded-full bg-t-action-secondary hover:bg-t-action-secondary-hover text-sm font-medium text-t-text-primary transition-colors"

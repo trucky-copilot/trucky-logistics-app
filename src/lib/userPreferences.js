@@ -8,6 +8,7 @@ export const DEFAULT_PREFS = {
     tamano_texto: 'normal', // 'normal' | 'grande' | 'muy_grande'
     reducir_movimiento: false,
     alto_contraste: false,
+    modo_conduccion: false, // PM-02: leer en voz alta las respuestas del chat
   },
   notificaciones: {
     // Qué módulos generan avisos en la campana, el Dashboard y Notificaciones.

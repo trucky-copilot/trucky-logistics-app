@@ -1,6 +1,6 @@
 // F3-15 · Fase 7 — Accesibilidad: tamaño de texto, reducir movimiento y alto contraste.
 import React from 'react';
-import { Type, PauseCircle, Contrast } from 'lucide-react';
+import { Type, PauseCircle, Contrast, Car } from 'lucide-react';
 import { Card, SwitchRow, OptionGroup, usePrefs } from './PreferenceControls';
 
 const tx = (locale, es, en) => (locale === 'en' ? en : es);
@@ -48,6 +48,15 @@ export default function AccessibilitySection({ locale }) {
           desc={tx(locale, 'Textos secundarios y bordes más marcados, en modo oscuro y claro.', 'Stronger secondary text and borders, in dark and light mode.')}
           checked={a.alto_contraste}
           onChange={(v) => set({ alto_contraste: v })}
+        />
+        <div className="border-t border-border" />
+        <SwitchRow
+          id="pref-driving"
+          icon={Car}
+          title={tx(locale, 'Modo conducción', 'Driving mode')}
+          desc={tx(locale, 'Trucky lee en voz alta las respuestas del chat, además de mostrarlas en texto.', 'Trucky reads chat answers out loud, in addition to showing them as text.')}
+          checked={Boolean(a.modo_conduccion)}
+          onChange={(v) => set({ modo_conduccion: v })}
         />
       </Card>
 
