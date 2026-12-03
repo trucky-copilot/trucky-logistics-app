@@ -4,7 +4,11 @@
 // salen una tras otra. Con "Reducir movimiento" se muestran sin animación (CSS).
 import { useEffect } from 'react';
 
-export const SELECTOR_TARJETA = ':is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl)';
+// Tarjetas: fondo de tarjeta (bg-card, bg-t-bg-surface) o los paneles t-surface del
+// Dashboard (Estado de la Flota, Alertas, Top Brokers…).
+export const SELECTOR_TARJETA = ':is(div, section, article, li):is(.bg-card, .bg-t-bg-surface, .t-surface, .t-surface-card):is(.rounded-xl, .rounded-2xl, .rounded-3xl)';
+// Filas dentro de esos paneles (camiones, alertas, brokers): entran una tras otra, sin levantarse.
+export const SELECTOR_FILA = ':is(.t-surface, .t-surface-card) :is(div, li).rounded-xl.border';
 
 export function useCardReveal(contenedorRef) {
   useEffect(() => {
@@ -22,9 +26,10 @@ export function useCardReveal(contenedorRef) {
       }
     }, { root: null, threshold: 0.08 });
 
-    const marcar = (el) => {
+    const marcar = (el, fila = false) => {
       if (el.dataset.revelada) return;
       el.dataset.revelada = '1';
+      if (fila) el.classList.add('tarjeta-fila');
       // Retraso según su posición entre hermanos (máximo 6 escalones).
       const hermanos = el.parentElement ? Array.from(el.parentElement.children) : [el];
       const i = Math.min(Math.max(hermanos.indexOf(el), 0), 6);
@@ -35,7 +40,9 @@ export function useCardReveal(contenedorRef) {
     const revisar = (nodo) => {
       if (!(nodo instanceof Element)) return;
       if (nodo.matches(SELECTOR_TARJETA)) marcar(nodo);
-      nodo.querySelectorAll(SELECTOR_TARJETA).forEach(marcar);
+      else if (nodo.matches(SELECTOR_FILA)) marcar(nodo, true);
+      nodo.querySelectorAll(SELECTOR_TARJETA).forEach((el) => marcar(el));
+      nodo.querySelectorAll(SELECTOR_FILA).forEach((el) => marcar(el, true));
     };
 
     revisar(raiz);

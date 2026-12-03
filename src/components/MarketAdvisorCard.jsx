@@ -502,14 +502,8 @@ function MarketAdvisorCardContent({ data, costConfig }) {
                 <h3 className="text-white font-semibold text-base">{isEs ? "Detalles de la Ruta" : "Route Details"}</h3>
               </div>
               <div className="space-y-2.5 text-sm text-gray-300 ml-11">
-                {unLugar ? (
-                  <p>{isEs ? "Lugar" : "Location"}: {lugarStr}</p>
-                ) : (
-                  <>
-                    <p>{isEs ? "Desde" : "From"}: {originStr}</p>
-                    <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
-                  </>
-                )}
+                <p>{isEs ? "Desde" : "From"}: {originStr}</p>
+                <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
                 <p>
                   {millasDeadhead > 0
                     ? (isEs
@@ -688,14 +682,8 @@ function MarketAdvisorCardContent({ data, costConfig }) {
                 <h3 className="text-white font-semibold text-base">{isEs ? "Detalles de la Ruta" : "Route Details"}</h3>
               </div>
               <div className="space-y-2 text-sm text-gray-300 ml-11">
-                {unLugar ? (
-                  <p>{isEs ? "Lugar" : "Location"}: {lugarStr}</p>
-                ) : (
-                  <>
-                    <p>{isEs ? "Desde" : "From"}: {originStr}</p>
-                    <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
-                  </>
-                )}
+                <p>{isEs ? "Desde" : "From"}: {originStr}</p>
+                <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
                 <p>
                   {millasDeadhead > 0
                     ? (isEs
