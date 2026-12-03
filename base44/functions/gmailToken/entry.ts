@@ -1,7 +1,7 @@
-// E7 (plan 3-dic): entrega un permiso nuevo de Gmail (una hora) para la cuenta
-// conectada al perfil, sin volver a preguntar al usuario.
+// E7/G1 (plan 3-dic): entrega un permiso nuevo de Gmail (una hora) sin volver a
+// preguntar al usuario: de la cuenta pedida (gmail_email) o de la principal del perfil.
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { renovarPermiso, descifrar, configGoogle, perfilValido } from '../../shared/gmailTokens.ts';
+import { renovarPermiso, descifrar, configGoogle, perfilValido, elegirCuenta, correoValido } from '../../shared/gmailTokens.ts';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
     const profile_id = perfilValido(body?.profile_id);
 
     const db = base44.asServiceRole.entities;
-    const [conexion] = await db.GmailConnection.filter({ usuario, profile_id });
+    const conexion = elegirCuenta(await db.GmailConnection.filter({ usuario, profile_id }), correoValido(body?.gmail_email));
     if (!conexion) return json({ code: 'GMAIL_NOT_CONNECTED' }, 404);
 
     let cfg;
@@ -30,6 +30,9 @@ Deno.serve(async (req) => {
       if (e instanceof Error && e.message === 'GMAIL_RECONNECT') {
         // El usuario quitó el permiso en Google: se borra para pedir conectar de nuevo.
         await db.GmailConnection.delete(conexion.id).catch(() => {});
+        // Si era la principal, otra cuenta del perfil pasa a serlo.
+        const siguiente = elegirCuenta(await db.GmailConnection.filter({ usuario, profile_id }));
+        if (conexion.principal && siguiente) await db.GmailConnection.update(siguiente.id, { principal: true }).catch(() => {});
         return json({ code: 'GMAIL_NOT_CONNECTED', email: conexion.gmail_email }, 404);
       }
       throw e;

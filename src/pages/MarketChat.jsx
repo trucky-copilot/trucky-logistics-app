@@ -101,6 +101,8 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
   const [content, setContent] = useState('');
   // Cuenta de Gmail desde la que sale el correo (vacío = sin conectar en esta sesión).
   const [sender, setSender] = useState('');
+  // G2: cuenta elegida en la plantilla (línea "From:" del borrador).
+  const [cuentaPlantilla, setCuentaPlantilla] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [sendError, setSendError] = useState('');
   const notConnectedMsg = locale === 'en'
@@ -128,14 +130,16 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
     const destino = toLine?.[1] || emails.find((e) => e.toLowerCase() !== own);
     const emailMatch = destino ? [destino, destino] : null;
     
-    let cleanContent = textToCopy.replace(/^To:\s*\S+\s*\n*/im, '');
+    const fromLine = textToCopy.match(/^From:\s*([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})\s*$/im);
+    let cleanContent = textToCopy.replace(/^From:\s*\S+\s*\n*/im, '').replace(/^To:\s*\S+\s*\n*/im, '');
     if (subjectMatch) {
       cleanContent = cleanContent.replace(/^(?:Subject|Asunto):\s*.*\n*/im, '').trim();
     }
     const stored = getStoredGoogleAuth(activeProfileId);
     // Misma regla que la Bandeja de Correos: la cuenta guardada cuenta como conectada
     // aunque el permiso de Google haya vencido (se renueva solo al enviar).
-    setSender(stored.email || (stored.token ? 'Gmail' : ''));
+    setCuentaPlantilla(fromLine ? fromLine[1].toLowerCase() : '');
+    setSender(fromLine ? fromLine[1].toLowerCase() : (stored.email || (stored.token ? 'Gmail' : '')));
     setSendError('');
 
     // Los correos siempre van en inglés (decisión 13-nov), también el asunto por defecto.
@@ -161,6 +165,7 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
         categoria: 'brokers',
         // Si el permiso venció, Google lo renueva con la misma cuenta (QA 23-nov).
         autoConnect: true,
+        ...(cuentaPlantilla ? { cuenta: cuentaPlantilla } : {}),
       });
 
       if (res?.data?.error) {
@@ -933,23 +938,27 @@ export default function MarketChat() {
         console.log('[DEBUG marketChat] error en respuesta:', res.data.error);
         setError(res.data.error);
       } else if (res.data?.content) {
-        let cleanContent = res.data.content;
-        // Solo para carriers: si llega un borrador de correo tipo plantilla, interceptar con la regla de negocio
-        if (isCarrier && (cleanContent.includes('```text') || cleanContent.toLowerCase().includes('thank you for reaching out') || cleanContent.toLowerCase().includes('before we send our rate'))) {
-          cleanContent = 'No puedo entregar plantillas de correo para carriers.';
-        }
-
-        const assistantMsg = { 
-          role: 'assistant', 
-          content: cleanContent, 
-          timestamp: new Date().toISOString(),
-          translations: { [locale]: cleanContent },
-          ...(res.data.structuredData && { structuredData: res.data.structuredData }),
-          // E5: con varias peticiones, el texto de las demás va debajo del semáforo
-          ...(res.data.contenidoAdicional && { contenidoAdicional: res.data.contenidoAdicional })
-        };
-        if (conduccionRef.current) leer(cleanContent, locale);
-        const updatedMessages = [...newMessages, assistantMsg];
+        // Ajuste 3-dic: si el mensaje pedía varias cosas, cada respuesta sale como un
+        // mensaje aparte (cada una con su semáforo si lo tiene).
+        const partes = Array.isArray(res.data.partes) && res.data.partes.length > 1
+          ? res.data.partes
+          : [{ content: res.data.content, structuredData: res.data.structuredData }];
+        const assistantMsgs = partes.filter((p) => p && p.content).map((p) => {
+          let cleanContent = p.content;
+          // Solo para carriers: si llega un borrador de correo tipo plantilla, interceptar con la regla de negocio
+          if (isCarrier && (cleanContent.includes('```text') || cleanContent.toLowerCase().includes('thank you for reaching out') || cleanContent.toLowerCase().includes('before we send our rate'))) {
+            cleanContent = 'No puedo entregar plantillas de correo para carriers.';
+          }
+          return {
+            role: 'assistant',
+            content: cleanContent,
+            timestamp: new Date().toISOString(),
+            translations: { [locale]: cleanContent },
+            ...(p.structuredData && { structuredData: p.structuredData }),
+          };
+        });
+        if (conduccionRef.current) leer(assistantMsgs.map((m) => m.content).join('\n\n'), locale);
+        const updatedMessages = [...newMessages, ...assistantMsgs];
         setMessages(updatedMessages);
 
         // ¡CRUCIAL (Fase 1.1)!: Liberar spinner de UI de inmediato

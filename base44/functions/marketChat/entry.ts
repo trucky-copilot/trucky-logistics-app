@@ -73,6 +73,7 @@ import { mergeTemplates } from '../../shared/emailTemplates.ts';
 import { fillSenderFields, missingSenderFields, senderData } from './senderSignature.ts';
 import { esRutaExplicita, pideNacional } from './routeIntent.ts';
 import { unirRespuestas, subPeticionesValidas } from './multiRequest.ts';
+import { buscarPlantillaPorNombre, variablesDe, llenarVariables, preguntaPorFaltantes, valorUnicoDelMensaje } from '../../shared/namedTemplates.ts';
 import { findBrokerEmail } from './brokerEmail.ts';
 
 // chat-idioma-toggle Fase 2 (re-aplicado en la reconciliación con
@@ -837,6 +838,14 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
 
     let intent = resolveIntent(raw.intent, cappedMessages);
 
+    // G3 (plan 3-dic): si el asistente acaba de preguntar un valor para una plantilla
+    // («nombre») y el usuario responde corto ("pon el valor 300"), sigue el correo.
+    {
+      const previa = cappedMessages.slice(0, -1).reverse().find((m: any) => m.role === 'assistant')?.content || '';
+      const respuestaCorta = ultimoMensajeDelDispatcher(cappedMessages).trim().length <= 80;
+      if (intent !== 'draft_email' && respuestaCorta && /plantilla|template/i.test(previa) && /«[^»]+»/.test(previa)) intent = 'draft_email';
+    }
+
     // INTERCEPTOR: Si el usuario no ha configurado sus costos en la calculadora (ha dejado
     // los valores predeterminados y no tiene costo por milla) y NO es una consulta de millas,
     // bloqueamos el chat y le devolvemos el mensaje indicándole que lo haga.
@@ -1211,6 +1220,62 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
       const ultimoPiso = ultimoCalculoMsg?.structuredData?.calculo?.piso;
       const pisoStr = ultimoPiso != null ? `$${ultimoPiso}` : 'No detectado';
 
+      // G3 (plan 3-dic): el usuario pide una plantilla suya por su nombre ("mándame la
+      // plantilla dispatcher"). Se llena con lo que se sabe, se pregunta lo que falte
+      // ("pon el valor 300" completa la variable pendiente) y se envía desde la cuenta
+      // elegida en la plantilla. Pasa por el bloqueo de cifras como cualquier correo.
+      const plantillaNombrada: any = buscarPlantillaPorNombre(customTemplates, ultimoMsg, cappedMessages);
+      if (plantillaNombrada) {
+        const nombrePlantilla = String(plantillaNombrada.nombre);
+        const vars = variablesDe(plantillaNombrada.asunto, plantillaNombrada.cuerpo);
+        const sd = ultimoCalculoMsg?.structuredData;
+        const valores: Record<string, unknown> = {
+          origen: raw.origen || sd?.origen || null,
+          destino: raw.destino || sd?.destino || null,
+          equipo: raw.equipo && raw.equipo !== 'unknown' ? String(raw.equipo).replace(/_/g, ' ') : null,
+          tarifa: typeof raw.tarifa_ofrecida === 'number' && raw.tarifa_ofrecida > 0 ? `$${raw.tarifa_ofrecida}` : null,
+          millas: sd?.calculo?.millasIda ?? null,
+          broker: rawBroker || null,
+          mi_nombre: sender.nombre || null,
+          mc: sender.mc || null,
+          telefono: sender.telefono || null,
+        };
+        let faltan = vars.filter((v) => !valores[v]);
+        if (faltan.length) {
+          try {
+            const extra: any = await perf.time('llm.templateVars', () => base44.asServiceRole.integrations.Core.InvokeLLM({
+              prompt: `Del historial de la conversación, extrae SOLO los valores que el usuario escribió explícitamente para estas variables de una plantilla de correo: ${faltan.join(', ')}. Si el usuario no dio un valor, devuelve una cadena vacía. No inventes nada.\n\nConversación:\n${cappedMessages.map((m: any) => m.role + ': ' + m.content).join('\n')}`,
+              response_json_schema: { type: 'object', properties: Object.fromEntries(faltan.map((v) => [v, { type: 'string' }])) },
+            }));
+            for (const v of faltan) if (typeof extra?.[v] === 'string' && extra[v].trim()) valores[v] = extra[v].trim();
+          } catch (_e) { /* se pregunta lo que falte */ }
+          faltan = vars.filter((v) => !valores[v]);
+          const preguntoAntes = cappedMessages.slice(0, -1).reverse().find((m: any) => m.role === 'assistant')?.content?.includes(`«${nombrePlantilla}»`);
+          if (faltan.length === 1 && preguntoAntes) {
+            const unico = valorUnicoDelMensaje(ultimoMsg);
+            if (unico) { valores[faltan[0]] = unico; faltan = []; }
+          }
+        }
+        if (faltan.length) {
+          return Response.json({ content: preguntaPorFaltantes(nombrePlantilla, faltan, locale) });
+        }
+        let correoPlantilla = fillSenderFields(llenarVariables(plantillaNombrada.cuerpo, valores), sender).trim();
+        const asuntoPlantilla = llenarVariables(plantillaNombrada.asunto || '', valores).trim();
+        const cabecera = [
+          plantillaNombrada.cuenta_envio ? `From: ${String(plantillaNombrada.cuenta_envio).toLowerCase().trim()}` : '',
+          brokerEmail ? `To: ${brokerEmail}` : '',
+          asuntoPlantilla ? `Subject: ${asuntoPlantilla}` : '',
+        ].filter(Boolean).join('\n');
+        correoPlantilla = (cabecera ? `${cabecera}\n\n` : '') + correoPlantilla;
+        const permitidasPlantilla = new Set<number>();
+        const sumar = (t: unknown) => { for (const n of extractNumericTokens(t)) permitidasPlantilla.add(n); };
+        for (const m of cappedMessages) { sumar(m.content); if (m.structuredData?.calculo) sumar(JSON.stringify(m.structuredData.calculo)); }
+        sumar(perfilPersonalTexto); sumar(JSON.stringify(sender)); sumar(brokerEmail); sumar(JSON.stringify(customTemplates));
+        const verificado = conFronteraVerificada(correoPlantilla, permitidasPlantilla);
+        const nota = locale === 'en' ? `_Template used: ${nombrePlantilla} · your own_` : `_Plantilla usada: ${nombrePlantilla} · tuya_`;
+        return Response.json({ content: verificado === correoPlantilla ? '```text\n' + correoPlantilla + '\n```\n\n' + nota : verificado });
+      }
+
       const draftingPrompt = `Eres Trucky, asistente de Dispatch. El usuario te ha pedido redactar o responder un correo.
 Usa EXACTAMENTE alguna de las siguientes plantillas para generar tu respuesta:
 
@@ -1237,7 +1302,7 @@ Instrucciones:
 4. Rellena [Broker name] con el nombre del broker. ¡REGLA CRÍTICA!: Si el campo "Broker detectado" empieza con "MULTIPLE_BROKERS:", ENTONCES NO REDACTES NINGÚN CORREO. Devuelve ÚNICAMENTE la pregunta que se te indica allí (en español) para que el usuario elija. Si el broker es "Team", pon "Team" y elimina la línea del MC del broker en el correo si la plantilla la tiene.
 5. ¡REGLA CRÍTICA PARA CONDUCTOR!: Si el campo "Conductor detectado" empieza con "MULTIPLE_DRIVERS:", ENTONCES NO REDACTES NINGÚN CORREO. Devuelve ÚNICAMENTE la pregunta que se te indica allí.
 6. ¡REGLA CRÍTICA PARA TARIFA!: Si el usuario te pide cotizar pero NO especifica un número exacto en su mensaje, simplemente mantén el espacio de la tarifa entre corchetes (ej. $[offered] o $[rate]) en el correo para que el usuario lo llene manualmente después. NO interrumpas el flujo para preguntarle.
-7. ¡REGLA CRÍTICA DE REDACCIÓN!: ESTÁ ESTRICTAMENTE PROHIBIDO redactar tu propio correo. DEBES COPIAR Y PEGAR el 'Cuerpo exacto a copiar' de la plantilla palabra por palabra, reemplazando ÚNICAMENTE los campos entre corchetes [...]. No agregues ni quites oraciones. 
+7. ¡REGLA CRÍTICA DE REDACCIÓN!: ESTÁ ESTRICTAMENTE PROHIBIDO redactar tu propio correo. DEBES COPIAR Y PEGAR el 'Cuerpo exacto a copiar' de la plantilla palabra por palabra, reemplazando ÚNICAMENTE los campos entre corchetes [...] y las variables entre llaves {{...}} con los datos de la conversación (si no hay dato, deja la variable como está). No agregues ni quites oraciones. 
 8. ¡REGLAS PARA LLENAR LOS CAMPOS (ADAPTABILIDAD AL TIPO DE CARGA)!:
    - [Broker name]: Usa EXACTAMENTE el valor de "nombre" que viene en el JSON del "Broker detectado". NO uses "Team" a menos que el nombre sea literalmente "Team".
    - [Empty Return: ...]: Si el equipo es OTR (dry van, reefer, flatbed), ELIMINA COMPLETAMENTE ESTA LÍNEA DEL CORREO (no dejes espacios en blanco ni pongas N/A). Solo aplica y se llena si es drayage (puerto).

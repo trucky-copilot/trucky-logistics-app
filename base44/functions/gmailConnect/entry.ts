@@ -1,4 +1,4 @@
-// E7 (plan 3-dic): conecta Gmail UNA vez. Recibe el código del popup de Google,
+// E7/G1 (plan 3-dic): conecta una cuenta de Gmail UNA vez (puede haber varias por perfil). Recibe el código del popup de Google,
 // lo canjea en el servidor, guarda el refresh token cifrado y devuelve un permiso
 // de una hora para usar ya.
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
@@ -29,21 +29,22 @@ Deno.serve(async (req) => {
 
     const db = base44.asServiceRole.entities;
     const existentes = await db.GmailConnection.filter({ usuario, profile_id });
-    const actual = existentes.find((c: any) => c.gmail_email === gmail) || existentes[0] || null;
+    const actual = existentes.find((c: any) => c.gmail_email === gmail) || null;
     // Google solo entrega el refresh token la primera vez que se da el permiso; si no
     // llega, se conserva el que ya estaba guardado para esa misma cuenta.
     let refreshCifrado: string | null = permiso.refreshToken ? await cifrar(permiso.refreshToken, secreto) : null;
-    if (!refreshCifrado && actual && actual.gmail_email === gmail) refreshCifrado = actual.refresh_token_cifrado;
+    if (!refreshCifrado && actual) refreshCifrado = actual.refresh_token_cifrado;
     if (!refreshCifrado) return json({ code: 'GMAIL_NO_REFRESH' }, 409);
 
     const ahora = new Date().toISOString();
-    const datos = { usuario, profile_id, gmail_email: gmail, refresh_token_cifrado: refreshCifrado, conectado_en: ahora, ultimo_uso: ahora };
+    // G1: la primera cuenta del perfil queda como principal; las demás se suman.
+    const hayPrincipal = existentes.some((c: any) => c.principal && c.gmail_email !== gmail);
+    const principal = actual ? Boolean(actual.principal) || !hayPrincipal : !hayPrincipal;
+    const datos = { usuario, profile_id, gmail_email: gmail, refresh_token_cifrado: refreshCifrado, conectado_en: actual?.conectado_en || ahora, ultimo_uso: ahora, principal };
     if (actual) await db.GmailConnection.update(actual.id, datos);
     else await db.GmailConnection.create(datos);
-    // Una sola cuenta por perfil por ahora (las varias cuentas llegan con G1).
-    for (const otra of existentes) if (actual && otra.id !== actual.id) await db.GmailConnection.delete(otra.id).catch(() => {});
 
-    return json({ email: gmail, accessToken: permiso.accessToken, expiresAt: Date.now() + permiso.expiresIn * 1000 });
+    return json({ email: gmail, principal, accessToken: permiso.accessToken, expiresAt: Date.now() + permiso.expiresIn * 1000 });
   } catch (error) {
     console.error('[gmailConnect]', error instanceof Error ? error.message : 'error');
     return json({ code: 'GMAIL_CONNECT_FAILED' }, 500);

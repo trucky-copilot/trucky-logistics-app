@@ -83,13 +83,14 @@ export function clearStoredGoogleAuth(profileId = '1') {
  * E7: pide al servidor un permiso nuevo con la conexión guardada. No abre ninguna
  * ventana. Devuelve { token, email } o null si el perfil no tiene Gmail conectado.
  */
-export async function obtenerPermisoGuardado(profileId = ultimoPerfil) {
+export async function obtenerPermisoGuardado(profileId = ultimoPerfil, gmailEmail = null) {
   try {
-    const res = await base44.functions.invoke('gmailToken', { profile_id: profileId });
+    const res = await base44.functions.invoke('gmailToken', { profile_id: profileId, ...(gmailEmail ? { gmail_email: gmailEmail } : {}) });
     const d = res?.data;
     if (d?.accessToken) {
-      saveStoredGoogleAuth(d.accessToken, d.email, profileId, d.expiresAt);
-      return { token: d.accessToken, email: d.email || null };
+      // G1: el permiso de una cuenta que no es la principal no reemplaza al del perfil.
+      if (!gmailEmail) saveStoredGoogleAuth(d.accessToken, d.email, profileId, d.expiresAt);
+      return { token: d.accessToken, email: d.email || gmailEmail || null };
     }
   } catch (_) { /* sin conexión guardada o servicio no configurado */ }
   return null;
@@ -130,18 +131,20 @@ function pedirCodigoGoogle(loginHint = '') {
  * conexión y, de ahí en adelante, los permisos se renuevan solos. Si el servidor aún
  * no tiene configurado el secreto de Google, se usa el permiso de una hora de antes.
  */
-export async function conectarGmail(profileId = ultimoPerfil, loginHint = '') {
+export async function conectarGmail(profileId = ultimoPerfil, loginHint = '', { permitirTemporal = true } = {}) {
   ultimoPerfil = profileId || ultimoPerfil;
   const code = await pedirCodigoGoogle(loginHint);
   try {
     const res = await base44.functions.invoke('gmailConnect', { code, profile_id: profileId });
     const d = res?.data;
     if (d?.accessToken) {
-      saveStoredGoogleAuth(d.accessToken, d.email, profileId, d.expiresAt);
-      return { token: d.accessToken, email: d.email || null };
+      // G1: solo la cuenta principal ocupa el lugar del perfil.
+      if (d.principal !== false) saveStoredGoogleAuth(d.accessToken, d.email, profileId, d.expiresAt);
+      return { token: d.accessToken, email: d.email || null, principal: d.principal !== false };
     }
   } catch (err) {
     const codigo = err?.response?.data?.code || err?.data?.code || '';
+    if (!permitirTemporal) throw new Error(codigo || err?.message || 'GMAIL_CONNECT_FAILED');
     if (codigo !== 'GMAIL_NOT_CONFIGURED' && codigo !== 'GMAIL_NO_REFRESH') throw err;
   }
   const r = await pedirPermisoTemporal('select_account', loginHint);
@@ -156,6 +159,30 @@ export async function conectarGmail(profileId = ultimoPerfil, loginHint = '') {
 // loginHint: sugiere a Google la cuenta del perfil para no cambiarla por error.
 export const GMAIL_NOT_CONNECTED = 'GMAIL_NOT_CONNECTED';
 export const GOOGLE_POPUP_TIMEOUT_MS = 60000;
+
+// G1 (plan 3-dic): cuentas de Gmail del perfil (sin tokens).
+export async function listarCuentasGmail(profileId = ultimoPerfil) {
+  const res = await base44.functions.invoke('gmailAccounts', { profile_id: profileId });
+  return Array.isArray(res?.data?.cuentas) ? res.data.cuentas : [];
+}
+
+export async function hacerPrincipalGmail(profileId, email) {
+  const res = await base44.functions.invoke('gmailAccounts', { profile_id: profileId, principal: email });
+  clearStoredGoogleAuth(profileId);
+  try { localStorage.setItem(`${ACCOUNT_PREFIX}${profileId}`, String(email).toLowerCase().trim()); } catch (_) {}
+  await obtenerPermisoGuardado(profileId);
+  return Array.isArray(res?.data?.cuentas) ? res.data.cuentas : [];
+}
+
+export async function desconectarGmail(profileId, email) {
+  await base44.functions.invoke('gmailDisconnect', { profile_id: profileId, gmail_email: email });
+  const actual = getStoredGoogleAuth(profileId).email;
+  if (!actual || String(actual).toLowerCase() === String(email).toLowerCase()) {
+    clearStoredGoogleAuth(profileId);
+    try { localStorage.removeItem(`${ACCOUNT_PREFIX}${profileId}`); } catch (_) {}
+    await obtenerPermisoGuardado(profileId);
+  }
+}
 
 // Permiso de una hora (flujo anterior). Queda como respaldo.
 function pedirPermisoTemporal(promptMode = '', loginHint = '') {
@@ -292,8 +319,22 @@ export async function sendEmailWithAutoAuth({
   etiquetas = null,
   es_importante = false,
   autoConnect = true,
+  cuenta = null,
 }) {
   let { token, email } = getStoredGoogleAuth(profile_id);
+  // G1/G2: la plantilla puede indicar desde qué cuenta se envía.
+  if (cuenta && String(cuenta).toLowerCase() !== String(email || '').toLowerCase()) {
+    const enviarDesde = async () => {
+      const permiso = await obtenerPermisoGuardado(profile_id, cuenta);
+      if (!permiso?.token) throw new Error(GMAIL_NOT_CONNECTED);
+      return base44.functions.invoke('sendGmail', {
+        accessToken: permiso.token, gmailUser: cuenta, to, subject, content, categoria, organization_id, profile_id,
+        remitente_nombre, load_id, threadId, inReplyTo: threadId ? inReplyTo : null, references: threadId ? references : null,
+        etiquetas, es_importante,
+      });
+    };
+    return enviarDesde();
+  }
   // E7: permiso vencido o pestaña nueva → se pide al servidor sin abrir ventanas.
   if (!token) {
     const guardado = await obtenerPermisoGuardado(profile_id);

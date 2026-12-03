@@ -8,7 +8,16 @@
     },
     "escenario": {
       "type": "string",
-      "enum": ["cotizar_tarifa", "aceptar", "negociar", "renegociar_timing", "rechazar", "pedir_informacion", "observaciones_rc", "seguimiento"],
+      "enum": [
+        "cotizar_tarifa",
+        "aceptar",
+        "negociar",
+        "renegociar_timing",
+        "rechazar",
+        "pedir_informacion",
+        "observaciones_rc",
+        "seguimiento"
+      ],
       "description": "Escenario de la plantilla oficial que reemplaza (ver marketChat/plantillas_correo.json)."
     },
     "asunto": {
@@ -18,13 +27,69 @@
     "cuerpo": {
       "type": "string",
       "description": "Cuerpo propio del correo. Los campos entre corchetes [..] los rellena el chat."
+    },
+    "nombre": {
+      "type": "string",
+      "description": "G2 (plan 3-dic): nombre de la plantilla; el chat la usa cuando el usuario la pide por su nombre."
+    },
+    "cuenta_envio": {
+      "type": "string",
+      "description": "G2: cuenta de Gmail desde la que se envía (vacío = la principal del perfil)."
     }
   },
-  "required": ["usuario", "escenario", "cuerpo"],
+  "required": [
+    "usuario",
+    "escenario",
+    "cuerpo"
+  ],
   "rls": {
-    "create": { "$or": [ { "data.usuario": "{{user.email}}" }, { "user_condition": { "role": "admin" } } ] },
-    "read": { "$or": [ { "data.usuario": "{{user.email}}" }, { "user_condition": { "role": "admin" } } ] },
-    "update": { "$or": [ { "data.usuario": "{{user.email}}" }, { "user_condition": { "role": "admin" } } ] },
-    "delete": { "$or": [ { "data.usuario": "{{user.email}}" }, { "user_condition": { "role": "admin" } } ] }
+    "create": {
+      "$or": [
+        {
+          "data.usuario": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "read": {
+      "$or": [
+        {
+          "data.usuario": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "data.usuario": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "data.usuario": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
   }
 }

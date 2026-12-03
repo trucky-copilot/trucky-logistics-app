@@ -44,8 +44,7 @@ export function ThemeProvider({ children }) {
       // Navegador sin almacenamiento: el tema vale solo para esta sesión.
     }
     const root = document.documentElement;
-    const reducir = root.classList.contains('reduce-motion')
-      || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const reducir = root.classList.contains('reduce-motion');
     if (!origen || reducir || typeof document.startViewTransition !== 'function') {
       setThemeState(value);
       return;

@@ -15,3 +15,15 @@ export function validarFoto(file) {
 export function avisarFoto(url) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FOTO_EVENT, { detail: { url: url || null } }));
 }
+
+// Ajuste 3-dic: copia en este navegador, para que la foto aparezca de inmediato
+// en todas las pantallas aunque el perfil tarde en recargarse.
+const llaveLocal = (email) => `trucky_foto_${String(email || '').toLowerCase().trim()}`;
+export function guardarFotoLocal(email, url) {
+  if (!email || typeof window === 'undefined') return;
+  try { url ? localStorage.setItem(llaveLocal(email), url) : localStorage.removeItem(llaveLocal(email)); } catch (_) {}
+}
+export function leerFotoLocal(email) {
+  if (!email || typeof window === 'undefined') return null;
+  try { return localStorage.getItem(llaveLocal(email)); } catch (_) { return null; }
+}

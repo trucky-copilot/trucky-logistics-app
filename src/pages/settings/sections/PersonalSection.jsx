@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Lock, Save, CheckCircle2, Mail, Camera, Trash2 } from 'lucide-react';
 import ProfileAvatar from '@/components/ProfileAvatar';
-import { validarFoto, avisarFoto, FOTO_TIPOS } from '@/lib/profilePhoto';
+import { validarFoto, avisarFoto, FOTO_TIPOS, guardarFotoLocal } from '@/lib/profilePhoto';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useAppState } from '@/lib/AppStateContext';
@@ -83,7 +83,12 @@ export default function PersonalSection({ locale }) {
     } else {
       setRecord(await base44.entities.UserProfile.create({ usuario: email, foto_url: url }));
     }
+    guardarFotoLocal(email, url);
     avisarFoto(url);
+    // Ajuste 3-dic: se confirma que el perfil sí guardó la foto (si la tabla no tiene
+    // el campo publicado, Base44 lo descarta sin avisar).
+    const [guardado] = await base44.entities.UserProfile.filter({ usuario: email }).catch(() => []);
+    return (guardado?.foto_url || null) === (url || null);
   };
   const subirFoto = async (ev) => {
     const file = ev.target.files?.[0];
@@ -96,8 +101,10 @@ export default function PersonalSection({ locale }) {
     setSubiendo(true); setFotoMsg(null);
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      await guardarFotoUrl(file_url);
-      setFotoMsg({ ok: true, msg: tx(locale, 'Foto actualizada.', 'Photo updated.') });
+      const quedo = await guardarFotoUrl(file_url);
+      setFotoMsg(quedo
+        ? { ok: true, msg: tx(locale, 'Foto actualizada.', 'Photo updated.') }
+        : { ok: false, msg: tx(locale, 'La foto se ve en este navegador, pero tu perfil no la guardó. Hay que publicar en Base44 el campo foto_url de UserProfile.', 'The photo shows in this browser, but your profile did not save it. The UserProfile foto_url field must be published in Base44.') });
     } catch {
       setFotoMsg({ ok: false, msg: tx(locale, 'No se pudo subir la foto. Intenta de nuevo.', 'The photo could not be uploaded. Please try again.') });
     } finally { setSubiendo(false); }

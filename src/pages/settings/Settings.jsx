@@ -3,10 +3,9 @@
 // en las fases siguientes o queda inhabilitado por dependencias externas.
 import React from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, Lock, Hammer, Moon, Sun, ArrowLeft } from 'lucide-react';
+import { Check, Lock, Hammer, ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
 import { useAuth } from '@/lib/AuthContext';
-import { useTheme } from '@/lib/ThemeContext';
 import PersonalSection from './sections/PersonalSection';
 import CompanySection from './sections/CompanySection';
 import PlanSection from './sections/PlanSection';
@@ -17,6 +16,7 @@ import AccessibilitySection from './sections/AccessibilitySection';
 import NotificationsSection from './sections/NotificationsSection';
 import InviteSection from './sections/InviteSection';
 import DevicesPreview from './sections/DevicesPreview';
+import GmailAccountsSection from './sections/GmailAccountsSection';
 import ProfileAvatar from '@/components/ProfileAvatar';
 import SecurityPreview from './sections/SecurityPreview';
 import { SETTINGS_SECTIONS, SETTINGS_GROUPS, findSection, sectionLabel } from './settingsSections';
@@ -44,34 +44,6 @@ function LanguageSection({ locale, setLocale }) {
           </button>
         ))}
       </div>
-    </div>
-  );
-}
-
-function ThemeSection({ locale }) {
-  const { theme, setTheme } = useTheme();
-  const opts = [
-    { id: 'dark', icon: Moon, label: tx(locale, 'Modo oscuro', 'Dark mode') },
-    { id: 'light', icon: Sun, label: tx(locale, 'Modo claro', 'Light mode') },
-  ];
-  return (
-    <div className="space-y-3">
-      <div role="radiogroup" className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
-        {opts.map(({ id, icon: Icon, label }) => (
-          <button key={id} type="button" role="radio" aria-checked={theme === id} onClick={(e) => {
-            if (theme === id) return;
-            const r = e.currentTarget.getBoundingClientRect();
-            const x = e.clientX || r.left + r.width / 2;
-            const y = e.clientY || r.top + r.height / 2;
-            setTheme(id, { x, y });
-          }}
-            className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors ${theme === id ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card hover:bg-muted text-muted-foreground'}`}>
-            <span className="flex items-center gap-2"><Icon className="w-4 h-4" /> {label}</span>
-            {theme === id && <Check className="w-4 h-4 text-t-text-accent" />}
-          </button>
-        ))}
-      </div>
-      <p className="text-xs text-muted-foreground">{tx(locale, 'Se guarda en este navegador.', 'Saved in this browser.')}</p>
     </div>
   );
 }
@@ -112,8 +84,8 @@ export default function Settings() {
       : current.id === 'empresa' ? <CompanySection locale={locale} />
       : current.id === 'plan' ? <PlanSection locale={locale} />
       : current.id === 'plantillas' ? <TemplatesSection locale={locale} />
+      : current.id === 'correos' ? <GmailAccountsSection locale={locale} />
       : current.id === 'idioma' ? <LanguageSection locale={locale} setLocale={setLocale} />
-      : current.id === 'tema' ? <ThemeSection locale={locale} />
       : current.id === 'privacidad' ? <PrivacySection locale={locale} />
       : current.id === 'ayuda' ? <HelpSection locale={locale} />
       : current.id === 'accesibilidad' ? <AccessibilitySection locale={locale} />

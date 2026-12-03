@@ -36,7 +36,7 @@ export default function AccessibilitySection({ locale }) {
           id="pref-motion"
           icon={PauseCircle}
           title={tx(locale, 'Reducir movimiento', 'Reduce motion')}
-          desc={tx(locale, 'Detiene el ticker de mercado y las animaciones de la aplicación.', 'Stops the market ticker and the app animations.')}
+          desc={tx(locale, 'Reduce las animaciones de la aplicación.', 'Reduces the app animations.')}
           checked={a.reducir_movimiento}
           onChange={(v) => set({ reducir_movimiento: v })}
         />

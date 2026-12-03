@@ -7,7 +7,7 @@
 //   'disabled' → depende de algo externo (limitación de Base44, mockup, textos
 //                legales o comercial): se muestra inhabilitada con "Próximamente".
 import {
-  User, Building2, CreditCard, Languages, Moon, Accessibility, Bell,
+  User, Building2, CreditCard, Languages, Accessibility, Bell, Mail,
   FileText, Gift, MonitorSmartphone, ShieldCheck, KeyRound, LifeBuoy,
 } from 'lucide-react';
 
@@ -16,9 +16,9 @@ export const SETTINGS_SECTIONS = [
   { id: 'empresa', group: 'cuenta', desc: { es: 'Nombre de la empresa, tipos de camión y la empresa de cada perfil.', en: 'Company name, truck types and each profile\'s company.' }, icon: Building2, status: 'ready', es: 'Empresa y equipos', en: 'Company & equipment' },
   { id: 'plan', group: 'cuenta', desc: { es: 'Tu suscripción, período gratis y cobros.', en: 'Your subscription, free period and charges.' }, icon: CreditCard, status: 'ready', es: 'Mi plan', en: 'My plan' },
   { id: 'idioma', group: 'preferencias', desc: { es: 'Preferencia de idioma de tu cuenta.', en: 'Your account language preference.' }, icon: Languages, status: 'ready', es: 'Idioma', en: 'Language' },
-  { id: 'tema', group: 'preferencias', desc: { es: 'Apariencia de la aplicación.', en: 'App appearance.' }, icon: Moon, status: 'ready', es: 'Tema', en: 'Theme' },
   { id: 'accesibilidad', group: 'preferencias', desc: { es: 'Opciones para facilitar el uso.', en: 'Options that make the app easier to use.' }, icon: Accessibility, status: 'ready', es: 'Accesibilidad', en: 'Accessibility' },
   { id: 'notificaciones', group: 'preferencias', desc: { es: 'Qué avisos quieres recibir.', en: 'Which alerts you want to receive.' }, icon: Bell, status: 'ready', es: 'Notificaciones', en: 'Notifications' },
+  { id: 'correos', group: 'herramientas', desc: { es: 'Tus cuentas de Google para enviar y sincronizar correos.', en: 'Your Google accounts to send and sync email.' }, icon: Mail, status: 'ready', es: 'Correos conectados', en: 'Connected email' },
   { id: 'plantillas', group: 'herramientas', desc: { es: 'Tus propias plantillas para los correos del chat.', en: 'Your own templates for chat emails.' }, icon: FileText, status: 'ready', es: 'Plantillas de correo', en: 'Email templates' },
   { id: 'invita', group: 'herramientas', desc: { es: 'Bono de la Academia: primer mes gratis.', en: 'Academy bonus: first month free.' }, icon: Gift, status: 'ready', es: 'Invita y gana', en: 'Invite & earn' },
   { id: 'dispositivos', group: 'seguridad', desc: { es: 'Equipos donde tienes la sesión abierta.', en: 'Devices where you are signed in.' }, icon: MonitorSmartphone, status: 'preview', es: 'Mis dispositivos', en: 'My devices',

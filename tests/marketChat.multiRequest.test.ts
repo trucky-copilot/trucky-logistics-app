@@ -12,6 +12,8 @@ Deno.test('une las respuestas en orden y deja el semáforo en la primera con cá
   assertEquals(out.content, 'Detention es el cobro por espera.\n\n---\n\nCotización Miami a Tampa');
   assertEquals(out.structuredData.intent, 'rate_check');
   assertEquals(out.contenidoAdicional, 'Detention es el cobro por espera.');
+  assertEquals(out.partes.length, 2);
+  assertEquals(out.partes[1].structuredData.intent, 'rate_check');
 });
 
 Deno.test('sin cálculo no hay semáforo', () => {

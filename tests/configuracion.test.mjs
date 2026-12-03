@@ -42,5 +42,28 @@ test('C1/C3/C5: tema en círculo, tarjetas animadas y contraste de 2 px', () => 
   assert.match(leer('../src/lib/ThemeContext.jsx'), /startViewTransition/);
   const css = leer('../src/index.css');
   assert.match(css, /@keyframes trucky-card-in/);
-  assert.match(leer('../src/theme/trucky-tokens.css'), /html\.high-contrast \.border \{ border-width: 2px; \}/);
+  assert.match(leer('../src/theme/trucky-tokens.css'), /border-width: 1\.5px;/);
+});
+
+test('ajuste 3-dic: luna/sol en la esquina, sin sección Tema y sin depender de Windows', () => {
+  assert.match(leer('../src/components/Layout.jsx'), /<ThemeToggle \/>/);
+  assert.doesNotMatch(leer('../src/pages/settings/settingsSections.js'), /id: 'tema'/);
+  assert.doesNotMatch(leer('../src/index.css'), /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(leer('../src/main.jsx'), /reducedMotion=\{reducir \? 'always' : 'never'\}/);
+  assert.doesNotMatch(leer('../src/pages/settings/sections/AccessibilitySection.jsx'), /ticker/);
+});
+
+test('G1/G2: correos conectados y plantillas con nombre, cuenta y variables', () => {
+  assert.match(leer('../src/pages/settings/settingsSections.js'), /id: 'correos'/);
+  const t = leer('../src/pages/settings/sections/TemplatesSection.jsx');
+  assert.match(t, /Nombre de la plantilla/);
+  assert.match(t, /cuenta_envio/);
+  assert.match(t, /\{\{\$\{v\.id\}\}\}/);
+  const chat = leer('../src/pages/MarketChat.jsx');
+  assert.match(chat, /\^From:/);
+  assert.match(chat, /cuenta: cuentaPlantilla/);
+});
+
+test('ajuste 3-dic: cada petición sale como mensaje aparte', () => {
+  assert.match(leer('../src/pages/MarketChat.jsx'), /\.\.\.newMessages, \.\.\.assistantMsgs/);
 });

@@ -12,7 +12,8 @@ import '@/index.css'
 // F3-15 fase 7: tamaño de texto, reducir movimiento y alto contraste antes del primer render.
 applyAccessibility(readPrefs().accesibilidad)
 
-// reducedMotion="user": si el SO pide reducir movimiento, framer-motion desactiva
+// Ajuste 3-dic: las animaciones dependen solo de Configuración → Reducir movimiento
+// (antes "user": se apagaban si Windows tenía desactivados los efectos). framer-motion desactiva
 // las animaciones de transform/layout; "always" cuando se pide en Configuración.
 function MotionRoot({ children }) {
   const [reducir, setReducir] = React.useState(() => readPrefs().accesibilidad.reducir_movimiento)
@@ -21,7 +22,7 @@ function MotionRoot({ children }) {
     window.addEventListener(PREFS_EVENT, on)
     return () => window.removeEventListener(PREFS_EVENT, on)
   }, [])
-  return <MotionConfig reducedMotion={reducir ? 'always' : 'user'}>{children}</MotionConfig>
+  return <MotionConfig reducedMotion={reducir ? 'always' : 'never'}>{children}</MotionConfig>
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

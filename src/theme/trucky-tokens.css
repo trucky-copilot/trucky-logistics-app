@@ -175,37 +175,28 @@ html.light, html[data-theme="light"] {
 /* Accesibilidad · Alto contraste (Configuración → Accesibilidad): textos secundarios
    y bordes más marcados, en los dos modos. */
 html.high-contrast {
-  --t-text-secondary: 246 245 252;
-  --t-text-muted: 232 230 245;
-  --t-border-default: 196 193 230;
-  --t-border-strong: 230 228 250;
-  --t-border-subtle: 160 156 205;
-  --muted-foreground: 245 40% 94%;
-  --border: 244 30% 80%;
-  --input: 244 30% 80%;
+  --t-text-secondary: 240 239 250;
+  --t-text-muted: 220 218 240;
+  --t-border-default: 150 146 196;
+  --t-border-strong: 205 202 236;
+  --t-border-subtle: 112 108 164;
+  --muted-foreground: 245 40% 90%;
+  --border: 244 26% 66%;
+  --input: 244 26% 66%;
 }
 html.light.high-contrast, html.high-contrast[data-theme="light"] {
   --t-text-secondary: 30 26 60;
   --t-text-muted: 48 44 92;
-  --t-border-default: 59 53 100;
-  --t-border-strong: 20 16 48;
-  --t-border-subtle: 90 86 130;
-  --muted-foreground: 245 40% 16%;
-  --border: 244 30% 24%;
-  --input: 244 30% 24%;
+  --t-border-default: 92 88 138;
+  --t-border-strong: 44 38 84;
+  --t-border-subtle: 140 137 180;
+  --muted-foreground: 245 35% 24%;
+  --border: 244 22% 42%;
+  --input: 244 22% 42%;
 }
-/* C5 (plan 3-dic): en alto contraste las líneas pasan de 1 px a 2 px. */
-html.high-contrast .border,
-html.high-contrast .border-t,
-html.high-contrast .border-b,
-html.high-contrast .border-l,
-html.high-contrast .border-r,
-html.high-contrast .border-y,
-html.high-contrast .border-x {
-  border-width: 0;
+/* C5 (ajuste 3-dic): en alto contraste las tarjetas y los campos tienen el borde más
+   grueso (1.5 px) y más marcado, sin engrosar todas las líneas de la app. */
+html.high-contrast :is(.rounded-lg, .rounded-xl, .rounded-2xl).border,
+html.high-contrast :is(input, select, textarea).border {
+  border-width: 1.5px;
 }
-html.high-contrast .border { border-width: 2px; }
-html.high-contrast .border-t, html.high-contrast .border-y { border-top-width: 2px; }
-html.high-contrast .border-b, html.high-contrast .border-y { border-bottom-width: 2px; }
-html.high-contrast .border-l, html.high-contrast .border-x { border-left-width: 2px; }
-html.high-contrast .border-r, html.high-contrast .border-x { border-right-width: 2px; }

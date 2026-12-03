@@ -21,7 +21,7 @@ test('el modo conducción viene apagado', () => {
 
 test('el chat lee solo con el modo activo y se calla al enviar o empezar otra consulta', () => {
   const src = readFileSync(new URL('../src/pages/MarketChat.jsx', import.meta.url), 'utf8');
-  assert.match(src, /if \(conduccionRef\.current\) leer\(cleanContent, locale\);/);
+  assert.match(src, /if \(conduccionRef\.current\) leer\(assistantMsgs\.map\(\(m\) => m\.content\)/);
   assert.match(src, /voz\.cancel\(\);[^\n]*\r?\n\s*callar\(\);/);
   assert.match(src, /const startNew = async \(\) => \{\r?\n\s*callar\(\);/);
 });

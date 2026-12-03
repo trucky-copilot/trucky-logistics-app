@@ -102,3 +102,22 @@ export function configGoogle(env: (k: string) => string | undefined): GoogleConf
   if (!clientId || !clientSecret) throw new Error('GMAIL_NOT_CONFIGURED');
   return { clientId, clientSecret };
 }
+
+// G1 (plan 3-dic): varias cuentas por perfil. La principal es la que se usa si no se
+// pide una en particular; si no hay ninguna marcada, la más antigua.
+export function elegirCuenta<T extends { gmail_email?: string; principal?: boolean; conectado_en?: string }>(
+  conexiones: T[], gmail?: string | null,
+): T | null {
+  const lista = Array.isArray(conexiones) ? conexiones : [];
+  if (gmail) {
+    const g = String(gmail).toLowerCase().trim();
+    return lista.find((c) => String(c.gmail_email || '').toLowerCase() === g) || null;
+  }
+  return lista.find((c) => c.principal) ||
+    [...lista].sort((a, b) => String(a.conectado_en || '').localeCompare(String(b.conectado_en || '')))[0] || null;
+}
+
+export const correoValido = (v: unknown): string | null => {
+  const s = String(v ?? '').toLowerCase().trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) && s.length <= 254 ? s : null;
+};

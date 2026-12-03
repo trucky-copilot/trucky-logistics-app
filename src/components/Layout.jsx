@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import NotificationBell from './NotificationBell';
+import ThemeToggle from './ThemeToggle';
 import OperationalReadinessBanner from './OperationalReadinessBanner';
 import MarketTicker from './MarketTicker';
 import ProfileSelector from './ProfileSelector';
@@ -237,6 +238,7 @@ export default function Layout() {
           <div className="ml-auto flex items-center gap-3">
             {/* Las cuentas de administrador no manejan perfiles de empresa. */}
             {!showAdminPanel && <ProfileSelector />}
+            <ThemeToggle />
             <NotificationBell />
           </div>
         </header>

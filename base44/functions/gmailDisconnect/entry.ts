@@ -1,7 +1,7 @@
-// E7 (plan 3-dic): desconecta Gmail del perfil: revoca el permiso en Google y
-// borra lo guardado.
+// E7/G1 (plan 3-dic): desconecta una cuenta de Gmail del perfil (o todas si no se
+// indica cuál): revoca el permiso en Google y borra lo guardado.
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.54';
-import { revocar, descifrar, perfilValido } from '../../shared/gmailTokens.ts';
+import { revocar, descifrar, perfilValido, correoValido, elegirCuenta } from '../../shared/gmailTokens.ts';
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 
@@ -15,10 +15,18 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const profile_id = perfilValido(body?.profile_id);
     const db = base44.asServiceRole.entities;
-    const conexiones = await db.GmailConnection.filter({ usuario, profile_id });
+    const todas = await db.GmailConnection.filter({ usuario, profile_id });
+    const gmail = correoValido(body?.gmail_email);
+    const conexiones = gmail ? todas.filter((c: any) => c.gmail_email === gmail) : todas;
     for (const c of conexiones) {
       try { await revocar(await descifrar(c.refresh_token_cifrado, Deno.env.get('TRUCKY_SERVER_SECRET') || '')); } catch (_) { /* ya no servía */ }
       await db.GmailConnection.delete(c.id).catch(() => {});
+    }
+    // Si se quitó la principal, otra cuenta del perfil pasa a serlo.
+    const quedan = await db.GmailConnection.filter({ usuario, profile_id });
+    if (quedan.length && !quedan.some((c: any) => c.principal)) {
+      const siguiente = elegirCuenta(quedan);
+      if (siguiente) await db.GmailConnection.update(siguiente.id, { principal: true }).catch(() => {});
     }
     return json({ ok: true });
   } catch (error) {
