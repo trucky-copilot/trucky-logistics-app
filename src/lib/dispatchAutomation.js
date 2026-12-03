@@ -587,3 +587,8 @@ export function applyRiskGuards(analysis, text = '') {
   a.resumen_ejecutivo = `Alerta crítica: ${risks.map(r => r.text.replace(/^❌\s*/, '')).join(' · ')}. ${a.resumen_ejecutivo || ''}`.trim();
   return a;
 }
+
+/** NUEVO-05: la Automatización solo trabaja con la rate confirmation en PDF. */
+export function esAdjuntoPdf(a) {
+  return /pdf/i.test(a?.mimeType || '') || /\.pdf$/i.test(a?.filename || '');
+}

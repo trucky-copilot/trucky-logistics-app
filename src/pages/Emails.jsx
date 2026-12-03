@@ -18,7 +18,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import {
   AUTOMATION_EMAIL_TO_CHECKER_KEY,
-  summarizeThreadForChecker,
+  esAdjuntoPdf,
   AUTOMATION_FLEET_TO_EMAIL_DRAFT_KEY,
   buildThreadSummaryForLoad,
 } from '@/lib/dispatchAutomation';
@@ -1174,15 +1174,15 @@ export default function Emails() {
       const msgs = thread.threadMessages || [thread];
       const latestMsg = msgs[msgs.length - 1] || thread;
 
-      // 1. Buscar cualquier adjunto en los mensajes del hilo (o consultarlo al instante en Gmail si aún no estaba en memoria)
+      // 1. Buscar el PDF adjunto en el hilo o en el correo suelto (o consultarlo al
+      //    instante en Gmail si aún no estaba en memoria). NUEVO-05: el Verificador
+      //    revisa documentos, no mensajes: solo cuenta un PDF.
       let targetAttachment = null;
       let targetMsg = latestMsg;
       for (const m of [...msgs].reverse()) {
-        if (Array.isArray(m.adjuntos) && m.adjuntos.length > 0) {
-          const pdfAtt = m.adjuntos.find(
-            a => /pdf/i.test(a.mimeType || '') || /\.pdf$/i.test(a.filename || '')
-          );
-          targetAttachment = pdfAtt || m.adjuntos[0];
+        const pdfAtt = (Array.isArray(m.adjuntos) ? m.adjuntos : []).find(esAdjuntoPdf);
+        if (pdfAtt) {
+          targetAttachment = pdfAtt;
           targetMsg = m;
           break;
         }
@@ -1207,17 +1207,27 @@ export default function Emails() {
             if (detailRes.ok) {
               const detail = await detailRes.json();
               const extracted = extractAttachmentsFromGmailPayload(detail?.payload, m.gmail_message_id);
-              if (extracted.length > 0) {
-                const pdfAtt = extracted.find(
-                  a => /pdf/i.test(a.mimeType || '') || /\.pdf$/i.test(a.filename || '')
-                );
-                targetAttachment = pdfAtt || extracted[0];
+              const pdfAtt = extracted.find(esAdjuntoPdf);
+              if (pdfAtt) {
+                targetAttachment = pdfAtt;
                 targetMsg = m;
                 break;
               }
             }
           } catch (_) {}
         }
+      }
+
+      // Sin PDF no se manda nada: ni el texto del hilo ni el de un correo suelto.
+      if (!targetAttachment) {
+        toast({
+          title: isEs ? 'Este correo no tiene un PDF adjunto' : 'This email has no PDF attached',
+          description: isEs
+            ? 'La Automatización necesita la rate confirmation en PDF. Pídesela al broker o súbela en el Verificador.'
+            : 'Automation needs the rate confirmation as a PDF. Ask the broker for it or upload it in the Document Checker.',
+          variant: 'destructive',
+        });
+        return;
       }
 
       let extractedDocText = '';
@@ -1249,15 +1259,16 @@ export default function Emails() {
         }
       }
 
-      // QA 23-nov: había PDF pero no se pudo leer → avisar (no seguir en silencio con el resumen).
-      if (targetAttachment && !extractedDocText) {
+      // Había PDF pero no se pudo leer → se detiene (ya no sigue con el texto del correo).
+      if (!extractedDocText) {
         toast({
           title: isEs ? 'No se pudo leer el PDF adjunto' : 'Could not read the attached PDF',
           description: isEs
-            ? `Se enviará solo el texto del correo. Vuelve a intentar o sube "${attachmentName}" en el Verificador.`
-            : `Only the email text will be sent. Try again or upload "${attachmentName}" in the Document Checker.`,
+            ? `Vuelve a intentar o sube "${attachmentName}" en el Verificador.`
+            : `Try again or upload "${attachmentName}" in the Document Checker.`,
           variant: 'destructive',
         });
+        return;
       }
 
       // Identificar correo del broker (último remitente externo, nunca el propio usuario)
@@ -1266,15 +1277,9 @@ export default function Emails() {
         [...msgs].reverse().find(m => m.remitente_email && m.remitente_email.toLowerCase().trim() !== myEmail) ||
         null; // si todos los mensajes son del propio usuario, el broker queda sin identificar
 
-      // 3. F4 (QA): resumen del hilo (remitente, fecha y lo esencial de cada mensaje,
-      //    sin el texto citado de respuestas anteriores), no el hilo completo.
-      //    Encabezados en inglés: el verificador y los documentos están en inglés.
-      const threadCombinedText = summarizeThreadForChecker(msgs);
-      const brokerLabel = externalMsg?.remitente_nombre || externalMsg?.remitente_email || 'Not identified';
-
-      const finalDocumentText = extractedDocText
-        ? `${extractedDocText}\n\n=== HILO DE CORREO ASOCIADO ===\nSubject: ${thread.asunto || ''}\n${threadCombinedText}`
-        : `EMAIL THREAD (summary)\nBroker: ${brokerLabel}\nSubject: ${thread.asunto || ''}\n\n${threadCombinedText}`;
+      // 3. Al Verificador va SOLO el texto del PDF. El hilo viaja aparte
+      //    (threadMessages) y se usa al crear la carga: direcciones, fechas, citas.
+      const finalDocumentText = extractedDocText;
 
       // 4. Pasar PRIMERO por el Verificador. Antes la carga se creaba aquí mismo,
       //    sin confirmación y con valores inventados. Ahora el Verificador analiza
@@ -1283,7 +1288,7 @@ export default function Emails() {
       sessionStorage.setItem(AUTOMATION_EMAIL_TO_CHECKER_KEY, JSON.stringify({
         documentText: finalDocumentText,
         fileName: attachmentName || thread.asunto || '',
-        hasPdf: Boolean(extractedDocText),
+        hasPdf: true,
         emailSubject: thread.asunto || '',
         brokerEmail: externalMsg?.remitente_email || '',
         brokerName: externalMsg?.remitente_nombre || '',
