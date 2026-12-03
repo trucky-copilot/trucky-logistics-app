@@ -161,6 +161,30 @@
   animation: trucky-blink 1.4s ease-in-out infinite;
 }
 
+/* ── C3 (plan 3-dic): las tarjetas entran con un movimiento suave ──────── */
+@keyframes trucky-card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+/* Solo bloques (div, section, article, li), nunca botones ni enlaces: así un botón
+   que cambia de estilo al elegirlo no vuelve a animarse. */
+main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl) {
+  animation: trucky-card-in 0.35s ease-out both;
+}
+main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(2) { animation-delay: 40ms; }
+main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(3) { animation-delay: 80ms; }
+main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(4) { animation-delay: 120ms; }
+main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(n+5) { animation-delay: 160ms; }
+
+/* ── C1 (plan 3-dic): cambio de tema en círculo desde el botón (View Transitions) ── */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) { z-index: 2; }
+::view-transition-old(root) { z-index: 1; }
+
 /* ── Accesibilidad: respetar "reducir movimiento" del sistema ──────────
    Cubre lo que framer-motion NO controla: transiciones CSS/Tailwind
    (transition-*, group-hover:scale), keyframes (ticker, blink, pulse, spin). */

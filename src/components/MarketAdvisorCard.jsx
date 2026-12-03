@@ -65,6 +65,10 @@ function MarketAdvisorCardContent({ data, costConfig }) {
   
   const originStr = origen ? origen : 'Unknown';
   const destStr = destino ? destino : (calculo?.ciudad || 'Unknown');
+  // E6: consultas de un solo lugar (ej. drayage desde Florida City) muestran el lugar, no "A → A".
+  const unLugar = !destino || String(destino).trim().toLowerCase() === String(origen || '').trim().toLowerCase();
+  const lugarStr = origen || calculo?.ciudad || destino || 'Unknown';
+  const rutaStr = unLugar ? lugarStr : `${originStr} → ${destStr}`;
 
   // Detectar equipo
   let equipKey = null;
@@ -334,7 +338,7 @@ function MarketAdvisorCardContent({ data, costConfig }) {
             <span className="text-xl">🤖</span>
           </div>
           <h2 className="text-white font-semibold text-lg">
-            {isEs ? `Aquí está el análisis para ${originStr} → ${destStr}.` : `Here's the analysis for ${originStr} → ${destStr}.`}
+            {isEs ? `Aquí está el análisis para ${rutaStr}.` : `Here's the analysis for ${rutaStr}.`}
           </h2>
         </div>
 
@@ -498,8 +502,14 @@ function MarketAdvisorCardContent({ data, costConfig }) {
                 <h3 className="text-white font-semibold text-base">{isEs ? "Detalles de la Ruta" : "Route Details"}</h3>
               </div>
               <div className="space-y-2.5 text-sm text-gray-300 ml-11">
-                <p>{isEs ? "Desde" : "From"}: {originStr}</p>
-                <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
+                {unLugar ? (
+                  <p>{isEs ? "Lugar" : "Location"}: {lugarStr}</p>
+                ) : (
+                  <>
+                    <p>{isEs ? "Desde" : "From"}: {originStr}</p>
+                    <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
+                  </>
+                )}
                 <p>
                   {millasDeadhead > 0
                     ? (isEs
@@ -678,8 +688,14 @@ function MarketAdvisorCardContent({ data, costConfig }) {
                 <h3 className="text-white font-semibold text-base">{isEs ? "Detalles de la Ruta" : "Route Details"}</h3>
               </div>
               <div className="space-y-2 text-sm text-gray-300 ml-11">
-                <p>{isEs ? "Desde" : "From"}: {originStr}</p>
-                <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
+                {unLugar ? (
+                  <p>{isEs ? "Lugar" : "Location"}: {lugarStr}</p>
+                ) : (
+                  <>
+                    <p>{isEs ? "Desde" : "From"}: {originStr}</p>
+                    <p>{isEs ? "Hacia" : "To"}: {destStr}</p>
+                  </>
+                )}
                 <p>
                   {millasDeadhead > 0
                     ? (isEs

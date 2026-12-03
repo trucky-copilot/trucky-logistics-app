@@ -15,8 +15,8 @@ const FAQ = [
     en: ['How do I check a rate confirmation?', 'In Document Checker upload the PDF or paste the text and click Verify Document. You can also open an email with the PDF attached and click Automation.'] },
   { es: ['¿Cómo creo una carga desde un correo?', 'Abre el correo del broker → Automatización → revisa el resultado del verificador → Crear carga con estos datos. Revisa los datos y pulsa Guardar.'],
     en: ['How do I create a load from an email?', 'Open the broker email → Automation → review the checker result → Create load from this data. Review the fields and click Save.'] },
-  { es: ['¿Dónde configuro mis costos?', 'En Configuración → Mis costos y cargos, o en la Calculadora: diésel, MPG, pago al conductor y tu tarifa objetivo. El chat y el verificador usan esos valores.'],
-    en: ['Where do I set my costs?', 'In Settings → My costs & charges, or in the Calculator: diesel, MPG, driver pay and your target rate. The chat and the checker use those values.'] },
+  { es: ['¿Dónde configuro mis costos?', 'En la Calculadora del menú principal: diésel, MPG, pago al conductor y tu tarifa objetivo. El chat y el verificador usan esos valores.'],
+    en: ['Where do I set my costs?', 'In the Calculator in the main menu: diesel, MPG, driver pay and your target rate. The chat and the checker use those values.'] },
   { es: ['¿Cómo cambio o cancelo mi plan?', 'En Configuración → Mi plan ves tu suscripción, tus cobros y la opción de cancelar al final del período.'],
     en: ['How do I change or cancel my plan?', 'In Settings → My plan you can see your subscription, your charges and the option to cancel at the end of the period.'] },
 ];

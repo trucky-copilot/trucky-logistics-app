@@ -33,14 +33,33 @@ export function ThemeProvider({ children }) {
     applyTheme(theme);
   }, [theme]);
 
-  const setTheme = useCallback((next) => {
+  // C1 (plan 3-dic): `origen` = punto de la pantalla desde donde se abre el nuevo
+  // tema en círculo. Sin soporte del navegador o con "Reducir movimiento", el cambio
+  // es inmediato, como antes.
+  const setTheme = useCallback((next, origen) => {
     const value = next === 'light' ? 'light' : 'dark';
     try {
       localStorage.setItem(STORAGE_KEY, value);
     } catch (_) {
       // Navegador sin almacenamiento: el tema vale solo para esta sesión.
     }
+    const root = document.documentElement;
+    const reducir = root.classList.contains('reduce-motion')
+      || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!origen || reducir || typeof document.startViewTransition !== 'function') {
+      setThemeState(value);
+      return;
+    }
+    const { x, y } = origen;
+    const radio = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const transicion = document.startViewTransition(() => applyTheme(value));
     setThemeState(value);
+    transicion.ready.then(() => {
+      root.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radio}px at ${x}px ${y}px)`] },
+        { duration: 550, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
+      );
+    }).catch(() => {});
   }, []);
 
   return (

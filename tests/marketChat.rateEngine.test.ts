@@ -1062,7 +1062,7 @@ Deno.test('respuesta: buildRateCheckMarkdown incluye el margen por perfil cuando
   const outcome = resolveGenericQuote({ equipment: dryVan, millasIdaDeclaradas: 500, pagoCamionRpm: 2.0, tarifaOfrecida: 1400 });
   if (outcome.kind !== 'quote') throw new Error('fixture inválido');
   const out = buildRateCheckMarkdown(outcome.calculo);
-  assertStringIncludes(out, 'Margen vs. lo que le pagás al camión');
+  assertStringIncludes(out, 'Margen vs. lo que le pagas al camión');
   assertStringIncludes(out, '40.0%');
 });
 
@@ -1073,7 +1073,7 @@ Deno.test('respuesta: buildRateCheckMarkdown reporta AMBAS bases para un carrier
   });
   if (outcome.kind !== 'quote') throw new Error('fixture inválido');
   const out = buildRateCheckMarkdown(outcome.calculo);
-  assertStringIncludes(out, 'lo que le pagás al camión');
+  assertStringIncludes(out, 'lo que le pagas al camión');
   assertStringIncludes(out, 'tu costo propio declarado');
   assertStringIncludes(out, 'más restrictiva');
 });
@@ -1398,10 +1398,10 @@ Deno.test('respuesta: buildAskMilesMarkdown nombra la ciudad conocida cuando exi
 // no existe no aporta cobertura real.
 Deno.test('respuesta: cuando faltan todos los datos pide aclaración en vez de inventar, en ambos locales', () => {
   const out = buildMissingDataMarkdown('es');
-  assertStringIncludes(out, 'Necesito más datos');
+  assertStringIncludes(out, 'me faltan algunos datos');
 
   const outEn = buildMissingDataMarkdown('en');
-  assertStringIncludes(outEn, 'I need more data');
+  assertStringIncludes(outEn, "I'm missing a few details");
 });
 
 Deno.test('respuesta: una respuesta general vacía cae en el mensaje seguro', () => {

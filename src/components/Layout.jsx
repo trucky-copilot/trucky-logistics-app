@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
 import { useAuth } from '@/lib/AuthContext';
+import ProfileAvatar from '@/components/ProfileAvatar';
 import { isAppAdmin } from '@/lib/adminAccess';
 import {
   DropdownMenu,
@@ -21,7 +22,6 @@ import OperationalReadinessBanner from './OperationalReadinessBanner';
 import MarketTicker from './MarketTicker';
 import ProfileSelector from './ProfileSelector';
 import DemoTour from './DemoTour';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { base44 } from '@/api/base44Client';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 
@@ -176,23 +176,7 @@ export default function Layout() {
           )}
         </nav>
 
-        {/* Botón de Idioma */}
-        <div className="px-4 pb-3">
-          <ToggleGroup
-            type="single"
-            value={locale}
-            onValueChange={(val) => {
-              if (val) {
-                setLocale(val);
-                persistLocale(val);
-              }
-            }}
-            className="justify-start bg-t-action-secondary p-1 rounded-full w-full"
-          >
-            <ToggleGroupItem value="es" size="sm" className="text-xs px-3 h-7 flex-1 rounded-full text-t-text-secondary data-[state=on]:bg-t-bg-canvas data-[state=on]:text-t-text-accent">ES</ToggleGroupItem>
-            <ToggleGroupItem value="en" size="sm" className="text-xs px-3 h-7 flex-1 rounded-full text-t-text-secondary data-[state=on]:bg-t-bg-canvas data-[state=on]:text-t-text-accent">EN</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+        {/* C2 (plan 3-dic): el idioma se cambia solo en Configuración → Idioma. */}
 
         {/* Perfil (pie de la barra: Figma "Trucky · Your Road Co-Pilot") */}
         <div className="px-4 py-3 border-t border-t-border-default">
@@ -201,9 +185,7 @@ export default function Layout() {
               aria-label={t.nav.openProfile}
               className="w-full flex items-center gap-3 rounded-2xl p-2 text-left transition-colors hover:bg-t-action-secondary focus:outline-none focus-visible:shadow-focus"
             >
-              <div className="w-10 h-10 rounded-full bg-t-action-primary flex items-center justify-center flex-shrink-0">
-                <span className="text-sm font-bold text-white">{inicial}</span>
-              </div>
+              <ProfileAvatar inicial={inicial} />
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-t-text-primary truncate">{t.nav.profile}</div>
                 <div className="text-xs text-t-text-secondary truncate">

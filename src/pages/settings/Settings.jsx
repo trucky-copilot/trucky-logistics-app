@@ -1,9 +1,9 @@
 // F3-15 · Página de Configuración de la cuenta (se abre desde el menú Perfil).
-// Fase 1: Idioma, Tema y accesos a Mis costos funcionan; el resto se habilita
+// Fase 1: Idioma y Tema funcionan (Mis costos y cargos se quitó en C7, plan 3-dic); el resto se habilita
 // en las fases siguientes o queda inhabilitado por dependencias externas.
 import React from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, Calculator, Receipt, Lock, Hammer, Moon, Sun, ChevronRight, ArrowLeft } from 'lucide-react';
+import { Check, Lock, Hammer, Moon, Sun, ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
 import { useAuth } from '@/lib/AuthContext';
 import { useTheme } from '@/lib/ThemeContext';
@@ -16,6 +16,9 @@ import HelpSection from './sections/HelpSection';
 import AccessibilitySection from './sections/AccessibilitySection';
 import NotificationsSection from './sections/NotificationsSection';
 import InviteSection from './sections/InviteSection';
+import DevicesPreview from './sections/DevicesPreview';
+import ProfileAvatar from '@/components/ProfileAvatar';
+import SecurityPreview from './sections/SecurityPreview';
 import { SETTINGS_SECTIONS, SETTINGS_GROUPS, findSection, sectionLabel } from './settingsSections';
 
 const tx = (locale, es, en) => (locale === 'en' ? en : es);
@@ -55,7 +58,13 @@ function ThemeSection({ locale }) {
     <div className="space-y-3">
       <div role="radiogroup" className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-md">
         {opts.map(({ id, icon: Icon, label }) => (
-          <button key={id} type="button" role="radio" aria-checked={theme === id} onClick={() => setTheme(id)}
+          <button key={id} type="button" role="radio" aria-checked={theme === id} onClick={(e) => {
+            if (theme === id) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            const x = e.clientX || r.left + r.width / 2;
+            const y = e.clientY || r.top + r.height / 2;
+            setTheme(id, { x, y });
+          }}
             className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors ${theme === id ? 'border-primary bg-primary/10 text-foreground' : 'border-border bg-card hover:bg-muted text-muted-foreground'}`}>
             <span className="flex items-center gap-2"><Icon className="w-4 h-4" /> {label}</span>
             {theme === id && <Check className="w-4 h-4 text-t-text-accent" />}
@@ -63,27 +72,6 @@ function ThemeSection({ locale }) {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">{tx(locale, 'Se guarda en este navegador.', 'Saved in this browser.')}</p>
-    </div>
-  );
-}
-
-function CostsSection({ locale }) {
-  const items = [
-    { to: '/calculadora', icon: Calculator, title: tx(locale, 'Calculadora de costos', 'Cost calculator'), desc: tx(locale, 'Diésel, MPG, pago al conductor y tu costo por milla.', 'Diesel, MPG, driver pay and your cost per mile.') },
-    { to: '/calculadora#cargos', icon: Receipt, title: tx(locale, 'Mis cargos adicionales', 'My extra charges'), desc: tx(locale, 'Tus propios montos de Pre-Pull, Hazmat, Detention y otros.', 'Your own Pre-Pull, Hazmat, Detention and other amounts.') },
-  ];
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-      {items.map(({ to, icon: Icon, title, desc }) => (
-        <Link key={to} to={to} className="group rounded-xl border border-border bg-card hover:bg-muted p-4 flex items-start gap-3 transition-colors">
-          <Icon className="w-5 h-5 text-t-text-accent mt-0.5" />
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-foreground">{title}</div>
-            <div className="text-xs text-muted-foreground">{desc}</div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-foreground" />
-        </Link>
-      ))}
     </div>
   );
 }
@@ -116,14 +104,16 @@ export default function Settings() {
   // sección visitada dentro de Configuración).
   const volver = () => navigate('/');
 
-  const body = current.status === 'ready'
+  const body = current.status === 'preview'
+    ? (current.id === 'dispositivos' ? <DevicesPreview locale={locale} />
+      : current.id === 'seguridad' ? <SecurityPreview locale={locale} /> : <Placeholder section={current} locale={locale} />)
+    : current.status === 'ready'
     ? (current.id === 'perfil' ? <PersonalSection locale={locale} />
       : current.id === 'empresa' ? <CompanySection locale={locale} />
       : current.id === 'plan' ? <PlanSection locale={locale} />
       : current.id === 'plantillas' ? <TemplatesSection locale={locale} />
       : current.id === 'idioma' ? <LanguageSection locale={locale} setLocale={setLocale} />
       : current.id === 'tema' ? <ThemeSection locale={locale} />
-      : current.id === 'costos' ? <CostsSection locale={locale} />
       : current.id === 'privacidad' ? <PrivacySection locale={locale} />
       : current.id === 'ayuda' ? <HelpSection locale={locale} />
       : current.id === 'accesibilidad' ? <AccessibilitySection locale={locale} />
@@ -152,7 +142,7 @@ export default function Settings() {
             <ArrowLeft className="w-4 h-4" /> {tx(locale, 'Volver', 'Back')}
           </button>
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-t-action-primary border border-t-border-strong flex items-center justify-center text-sm font-bold text-white">{inicial}</div>
+            <ProfileAvatar inicial={inicial} className="w-9 h-9 border border-t-border-strong" />
             <div className="min-w-0">
               <div className="text-sm font-semibold truncate">{tx(locale, 'Configuración', 'Settings')}</div>
               <div className="text-xs text-muted-foreground truncate">{correo}</div>

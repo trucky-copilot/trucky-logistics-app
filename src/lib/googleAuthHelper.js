@@ -41,9 +41,19 @@ if (typeof window !== 'undefined') {
 // junto a "filter active" y la bandeja dejaba de filtrar por cuenta.
 const ACCOUNT_PREFIX = 'trucky_gmail_account_';
 
+// E7 (plan 3-dic): vencimiento del permiso de una hora. Vencido = se pide uno nuevo
+// al servidor, que guarda la conexión de larga duración (gmailToken).
+const EXP_PREFIX = 'trucky_gmail_exp_';
+const MARGEN_MS = 60 * 1000;
+// Perfil de la última consulta, para las llamadas que no lo pasan.
+let ultimoPerfil = '1';
+
 export function getStoredGoogleAuth(profileId = '1') {
   if (typeof window === 'undefined') return { token: null, email: null };
-  const token = sessionStorage.getItem(`${TOKEN_PREFIX}${profileId}`) || null;
+  ultimoPerfil = profileId || ultimoPerfil;
+  const vence = Number(sessionStorage.getItem(`${EXP_PREFIX}${profileId}`) || 0);
+  const vigente = !vence || vence - MARGEN_MS > Date.now();
+  const token = vigente ? (sessionStorage.getItem(`${TOKEN_PREFIX}${profileId}`) || null) : null;
   let email = sessionStorage.getItem(`${EMAIL_PREFIX}${profileId}`) || null;
   if (!email) {
     try { email = localStorage.getItem(`${ACCOUNT_PREFIX}${profileId}`) || null; } catch (_) {}
@@ -51,9 +61,11 @@ export function getStoredGoogleAuth(profileId = '1') {
   return { token, email };
 }
 
-export function saveStoredGoogleAuth(token, email, profileId = '1') {
+export function saveStoredGoogleAuth(token, email, profileId = '1', expiresAt = Date.now() + 55 * 60 * 1000) {
   if (!token) return;
+  ultimoPerfil = profileId || ultimoPerfil;
   sessionStorage.setItem(`${TOKEN_PREFIX}${profileId}`, token);
+  sessionStorage.setItem(`${EXP_PREFIX}${profileId}`, String(expiresAt));
   if (email) sessionStorage.setItem(`${EMAIL_PREFIX}${profileId}`, email);
   if (email && String(email).includes('@')) {
     try { localStorage.setItem(`${ACCOUNT_PREFIX}${profileId}`, String(email).toLowerCase().trim()); } catch (_) {}
@@ -64,6 +76,77 @@ export function clearStoredGoogleAuth(profileId = '1') {
   if (typeof window === 'undefined') return;
   sessionStorage.removeItem(`${TOKEN_PREFIX}${profileId}`);
   sessionStorage.removeItem(`${EMAIL_PREFIX}${profileId}`);
+  sessionStorage.removeItem(`${EXP_PREFIX}${profileId}`);
+}
+
+/**
+ * E7: pide al servidor un permiso nuevo con la conexión guardada. No abre ninguna
+ * ventana. Devuelve { token, email } o null si el perfil no tiene Gmail conectado.
+ */
+export async function obtenerPermisoGuardado(profileId = ultimoPerfil) {
+  try {
+    const res = await base44.functions.invoke('gmailToken', { profile_id: profileId });
+    const d = res?.data;
+    if (d?.accessToken) {
+      saveStoredGoogleAuth(d.accessToken, d.email, profileId, d.expiresAt);
+      return { token: d.accessToken, email: d.email || null };
+    }
+  } catch (_) { /* sin conexión guardada o servicio no configurado */ }
+  return null;
+}
+
+// E7: popup de Google en modo "código" (no vence cada hora: el servidor lo canjea).
+function pedirCodigoGoogle(loginHint = '') {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.google?.accounts?.oauth2?.initCodeClient) {
+      return reject(new Error('El servicio de autenticación de Google se está inicializando. Por favor intenta en unos segundos.'));
+    }
+    const timer = setTimeout(() => reject(new Error(GMAIL_NOT_CONNECTED)), GOOGLE_POPUP_TIMEOUT_MS);
+    try {
+      const hint = loginHint && String(loginHint).includes('@') ? String(loginHint) : '';
+      const client = window.google.accounts.oauth2.initCodeClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: GOOGLE_SCOPES,
+        ux_mode: 'popup',
+        select_account: true,
+        ...(hint ? { login_hint: hint } : {}),
+        callback: (resp) => {
+          clearTimeout(timer);
+          if (resp?.code) resolve(resp.code);
+          else reject(new Error(resp?.error_description || resp?.error || GMAIL_NOT_CONNECTED));
+        },
+        error_callback: () => { clearTimeout(timer); reject(new Error(GMAIL_NOT_CONNECTED)); },
+      });
+      client.requestCode();
+    } catch (err) {
+      clearTimeout(timer);
+      reject(err);
+    }
+  });
+}
+
+/**
+ * E7: conecta Gmail una sola vez (desde un clic del usuario). El servidor guarda la
+ * conexión y, de ahí en adelante, los permisos se renuevan solos. Si el servidor aún
+ * no tiene configurado el secreto de Google, se usa el permiso de una hora de antes.
+ */
+export async function conectarGmail(profileId = ultimoPerfil, loginHint = '') {
+  ultimoPerfil = profileId || ultimoPerfil;
+  const code = await pedirCodigoGoogle(loginHint);
+  try {
+    const res = await base44.functions.invoke('gmailConnect', { code, profile_id: profileId });
+    const d = res?.data;
+    if (d?.accessToken) {
+      saveStoredGoogleAuth(d.accessToken, d.email, profileId, d.expiresAt);
+      return { token: d.accessToken, email: d.email || null };
+    }
+  } catch (err) {
+    const codigo = err?.response?.data?.code || err?.data?.code || '';
+    if (codigo !== 'GMAIL_NOT_CONFIGURED' && codigo !== 'GMAIL_NO_REFRESH') throw err;
+  }
+  const r = await pedirPermisoTemporal('select_account', loginHint);
+  saveStoredGoogleAuth(r.token, r.email, profileId);
+  return r;
 }
 
 /**
@@ -74,7 +157,8 @@ export function clearStoredGoogleAuth(profileId = '1') {
 export const GMAIL_NOT_CONNECTED = 'GMAIL_NOT_CONNECTED';
 export const GOOGLE_POPUP_TIMEOUT_MS = 60000;
 
-export function requestGoogleToken(promptMode = '', loginHint = '') {
+// Permiso de una hora (flujo anterior). Queda como respaldo.
+function pedirPermisoTemporal(promptMode = '', loginHint = '') {
   return new Promise((_resolve, _reject) => {
     // QA 13-nov: si la ventana de Google se cerraba o se bloqueaba, la promesa no
     // terminaba nunca y el envío quedaba en "Enviando…". Ahora se corta siempre.
@@ -122,6 +206,18 @@ export function requestGoogleToken(promptMode = '', loginHint = '') {
 }
 
 /**
+ * E7: primero pide el permiso al servidor (sin ventanas). Si el perfil no tiene la
+ * conexión guardada: en modo silencioso intenta el permiso de antes; si se pide
+ * elegir cuenta, conecta Gmail con el flujo que no vence.
+ */
+export async function requestGoogleToken(promptMode = '', loginHint = '') {
+  const guardado = await obtenerPermisoGuardado(ultimoPerfil);
+  if (guardado) return guardado;
+  if (!promptMode) return pedirPermisoTemporal('', loginHint);
+  return conectarGmail(ultimoPerfil, loginHint);
+}
+
+/**
  * Obtiene un token válido sin obligar al usuario a pasar por "Sincronizar":
  * primero intenta en silencio (permisos ya otorgados) y, si Google exige que el
  * usuario confirme la cuenta, abre la ventana de selección desde el mismo envío.
@@ -131,7 +227,7 @@ async function obtainGoogleToken(loginHint = '') {
     return await requestGoogleToken('', loginHint);
   } catch (_) {
     try {
-      return await requestGoogleToken('select_account', loginHint);
+      return await conectarGmail(ultimoPerfil, loginHint);
     } catch (err) {
       throw new Error(
         err?.message ||
@@ -174,6 +270,7 @@ function keepProfileAccount(fresh, profileEmail, profileId) {
 
 /** Conecta Gmail desde la ventana de envío (clic del usuario). Devuelve la cuenta conectada. */
 export async function connectGmail(profileId = '1', loginHint = '') {
+  ultimoPerfil = profileId || ultimoPerfil;
   const result = await obtainGoogleToken(loginHint);
   if (!result?.token) throw new Error(GMAIL_NOT_CONNECTED);
   saveStoredGoogleAuth(result.token, result.email, profileId);
@@ -197,6 +294,11 @@ export async function sendEmailWithAutoAuth({
   autoConnect = true,
 }) {
   let { token, email } = getStoredGoogleAuth(profile_id);
+  // E7: permiso vencido o pestaña nueva → se pide al servidor sin abrir ventanas.
+  if (!token) {
+    const guardado = await obtenerPermisoGuardado(profile_id);
+    if (guardado) { token = guardado.token; email = email || guardado.email; }
+  }
 
   if (!token) {
     // Chat (opción 3, QA 13-nov): la conexión se hace antes, desde la ventana de

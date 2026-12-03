@@ -4,7 +4,9 @@
 // de contraseña no se muestra: Base44 no deja distinguir las cuentas de Google
 // (que no tienen contraseña en Trucky) hasta resolver esa limitación.
 import React, { useEffect, useState } from 'react';
-import { Loader2, Lock, Save, CheckCircle2, Mail } from 'lucide-react';
+import { Loader2, Lock, Save, CheckCircle2, Mail, Camera, Trash2 } from 'lucide-react';
+import ProfileAvatar from '@/components/ProfileAvatar';
+import { validarFoto, avisarFoto, FOTO_TIPOS } from '@/lib/profilePhoto';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useAppState } from '@/lib/AppStateContext';
@@ -71,6 +73,43 @@ export default function PersonalSection({ locale }) {
     return () => { active = false; };
   }, [email, organization?.id]);
 
+  // C6 (plan 3-dic): foto de perfil
+  const [subiendo, setSubiendo] = useState(false);
+  const [fotoMsg, setFotoMsg] = useState(null);
+  const guardarFotoUrl = async (url) => {
+    if (record) {
+      await base44.entities.UserProfile.update(record.id, { foto_url: url });
+      setRecord({ ...record, foto_url: url });
+    } else {
+      setRecord(await base44.entities.UserProfile.create({ usuario: email, foto_url: url }));
+    }
+    avisarFoto(url);
+  };
+  const subirFoto = async (ev) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = '';
+    const motivo = validarFoto(file);
+    if (motivo) {
+      if (motivo !== 'sin_archivo') setFotoMsg({ ok: false, msg: motivo === 'tipo' ? tx(locale, 'Usa una imagen JPG, PNG o WebP.', 'Use a JPG, PNG or WebP image.') : tx(locale, 'La foto pesa más de 5 MB.', 'The photo is larger than 5 MB.') });
+      return;
+    }
+    setSubiendo(true); setFotoMsg(null);
+    try {
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      await guardarFotoUrl(file_url);
+      setFotoMsg({ ok: true, msg: tx(locale, 'Foto actualizada.', 'Photo updated.') });
+    } catch {
+      setFotoMsg({ ok: false, msg: tx(locale, 'No se pudo subir la foto. Intenta de nuevo.', 'The photo could not be uploaded. Please try again.') });
+    } finally { setSubiendo(false); }
+  };
+  const quitarFoto = async () => {
+    setSubiendo(true); setFotoMsg(null);
+    try { await guardarFotoUrl(null); setFotoMsg({ ok: true, msg: tx(locale, 'Foto quitada.', 'Photo removed.') }); }
+    catch { setFotoMsg({ ok: false, msg: tx(locale, 'No se pudo quitar la foto.', 'The photo could not be removed.') }); }
+    finally { setSubiendo(false); }
+  };
+  const inicialPerfil = (String(form?.nombre_completo || email || '?').trim()[0] || '?').toUpperCase();
+
   const set = (k, v) => { setStatus(null); setErrors((e) => ({ ...e, [k]: undefined })); setForm((f) => ({ ...f, [k]: v })); };
 
   const guardar = async (ev) => {
@@ -101,6 +140,22 @@ export default function PersonalSection({ locale }) {
 
   return (
     <div className="space-y-5">
+      <Block title={tx(locale, 'Foto de perfil', 'Profile photo')} desc={tx(locale, 'JPG, PNG o WebP de hasta 5 MB. Se muestra en círculo en el menú.', 'JPG, PNG or WebP up to 5 MB. Shown as a circle in the menu.')}>
+        <div className="flex flex-wrap items-center gap-4">
+          <ProfileAvatar inicial={inicialPerfil} className="w-20 h-20" textClass="text-2xl" />
+          <label className={`inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-t-action-primary-hover cursor-pointer ${subiendo ? 'opacity-60 pointer-events-none' : ''}`}>
+            {subiendo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+            {tx(locale, 'Subir foto', 'Upload photo')}
+            <input type="file" accept={FOTO_TIPOS.join(',')} className="hidden" onChange={subirFoto} disabled={subiendo} />
+          </label>
+          {record?.foto_url && (
+            <button type="button" onClick={quitarFoto} disabled={subiendo} className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm text-foreground hover:bg-muted disabled:opacity-60">
+              <Trash2 className="w-4 h-4" /> {tx(locale, 'Quitar foto', 'Remove photo')}
+            </button>
+          )}
+          {fotoMsg && <span className={`text-sm ${fotoMsg.ok ? 'text-t-success' : 'text-t-danger'}`}>{fotoMsg.msg}</span>}
+        </div>
+      </Block>
       <Block title={tx(locale, 'Datos personales', 'Personal details')} desc={tx(locale, 'Se usan en tu cuenta y en la firma de tus correos.', 'Used in your account and in your email signature.')}>
         <form onSubmit={guardar} className="space-y-4" noValidate>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

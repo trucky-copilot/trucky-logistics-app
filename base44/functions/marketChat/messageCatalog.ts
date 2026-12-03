@@ -208,9 +208,9 @@ export const MESSAGES: Record<Locale, LocaleMessages> = {
       targetTramoCorto: { parts: ['Objetivo de tramo corto (mínimo de referencia bajo ', ' mi): ', ''] },
       targetCalculo: { parts: ['Objetivo calculado (RPM × millas): ', ''] },
       floorTabla: { parts: ['Piso de tabla: ', ''] },
-      floorDatoUsuario: { parts: ['Piso desde tu dato (lo que le pagás al camión): ', ''] },
+      floorDatoUsuario: { parts: ['Piso desde tu dato (lo que le pagas al camión): ', ''] },
       floorTramoCorto: { parts: ['Piso de tramo corto (mínimo de referencia bajo ', ' mi): ', ' · si querés afinarlo decime tu costo por día'] },
-      floorSinDato: 'Sin piso: no tengo tu costo por milla ni lo que le pagás al camión.',
+      floorSinDato: 'Sin piso: no tengo tu costo por milla ni lo que le pagas al camión.',
       segundaLecturaLine: { parts: ['🔁 Segunda lectura — HIPÓTESIS (regreso vacío, no es un dato confirmado): si el camión vuelve vacío recorriendo las mismas millas, ese mismo pago equivale a $', '/mi sobre ', ' mi ida y vuelta.'] },
       referenciasEstadoLabel: { parts: ['Rutas cercanas de referencia en ', ' (no es una cotización de esta ruta):'] },
       referenciasGeneralLabel: 'Valores de referencia general del mercado (no es una cotización de esta ruta):',
@@ -224,11 +224,11 @@ export const MESSAGES: Record<Locale, LocaleMessages> = {
     },
     askMiles: {
       line1: { parts: ['📊 No tengo esa ruta en mi tabla', ', así que necesito las millas de ida para calcular.'] },
-      line2: 'Decime las millas y te doy el número — nunca las estimo por mi cuenta.',
+      line2: 'Dime las millas de ida y te doy el número; nunca las calculo a ojo.',
     },
     sanityCap: {
       line1: '⚠️ Con esas millas no tengo una referencia confiable para calcular por milla.',
-      line2: 'Pásame las millas exactas, o lo que le pagás al camión, y te doy un número defendible.',
+      line2: 'Pásame las millas exactas o lo que le pagas al camión, y te doy un número que puedas defender.',
     },
     drayageRoundTrip: {
       includedLine: { parts: ['🔁 La tarifa de tabla (', ') ya incluye ida, vuelta y devolución del equipo — no hay nada que sumar.'] },
@@ -237,7 +237,7 @@ export const MESSAGES: Record<Locale, LocaleMessages> = {
       estimatedDistanceLine: { parts: ['Distancia total estimada: ~', ' mi.'] },
     },
     marginVerdict: {
-      baseLabelPagoCamion: 'lo que le pagás al camión',
+      baseLabelPagoCamion: 'lo que le pagas al camión',
       baseLabelCostoPropio: 'tu costo propio declarado',
       bandFuerte: 'margen fuerte',
       bandAjustado: 'margen ajustado, vale la pena comparar otras opciones',
@@ -252,18 +252,18 @@ export const MESSAGES: Record<Locale, LocaleMessages> = {
       missingQuestion: '¿Con qué equipo lo mueves? (dry van, reefer, flatbed, step deck, drayage, power only)',
     },
     offTopic: {
-      line1: '🚚 Solo manejo temas de freight: tarifas, rutas y operación de drayage en el sur de Florida.',
-      line2: 'Pregúntame por tarifas, rutas u operación y te respondo al instante.',
+      line1: '🚚 Eso se sale de lo mío: yo te ayudo con freight, tarifas, rutas y operación en el sur de Florida.',
+      line2: '¿Tienes alguna carga o ruta que quieras revisar?',
     },
     missingData: {
-      line1: '📊 Necesito más datos para calcular el piso y el objetivo.',
-      line2: 'Dime origen, destino, equipo y millas (de ida) — con eso te doy el número exacto.',
+      line1: '📊 Para calcularte el piso y el objetivo me faltan algunos datos.',
+      line2: '¿Me dices origen, destino, equipo y millas de ida? Con eso te doy el número exacto.',
     },
     missingCostConfig: {
-      content: '⚠️ Debes configurar tus costos en la calculdora primero para que pueda darte recomendaciones y análisis precisos.',
+      content: '⚠️ Antes de recomendarte algo necesito tus costos. Configúralos en la Calculadora y seguimos.',
     },
     safeFallback: {
-      content: '⚠️ No pude procesar la consulta; reintenta. Para tarifas incluye origen, destino, millas y equipo.',
+      content: '⚠️ No alcancé a procesar tu consulta, ¿me la repites? Para tarifas cuéntame origen, destino, millas y equipo.',
     },
     units: {
       perDay: '/día',
@@ -380,18 +380,18 @@ REGLAS CRÍTICAS DE RESPUESTA (aplican solo a "respuesta_general" — los cálcu
       missingQuestion: 'What equipment are you moving it with? (dry van, reefer, flatbed, step deck, drayage, power only)',
     },
     offTopic: {
-      line1: '🚚 I only handle freight topics: rates, routes, and drayage operations in South Florida.',
-      line2: "Ask me about rates, routes, or operations and I'll answer instantly.",
+      line1: "🚚 That's outside what I do: I help with freight, rates, routes and operations in South Florida.",
+      line2: 'Do you have a load or a lane you want to check?',
     },
     missingData: {
-      line1: '📊 I need more data to calculate the floor and target.',
-      line2: "Tell me origin, destination, equipment, and miles (one way) — with that I'll give you the exact number.",
+      line1: "📊 I'm missing a few details to work out the floor and target.",
+      line2: "Can you tell me origin, destination, equipment and one-way miles? With that I'll give you the exact number.",
     },
     missingCostConfig: {
-      content: "⚠️ Please configure your costs in the Calculator first so I can give you accurate analysis and recommendations.",
+      content: "⚠️ Before I recommend anything I need your costs. Set them up in the Calculator and we'll continue.",
     },
     safeFallback: {
-      content: "⚠️ I couldn't process the request; please retry. For rates include origin, destination, miles, and equipment.",
+      content: "⚠️ I couldn't process that one, could you send it again? For rates, tell me origin, destination, miles and equipment.",
     },
     units: {
       perDay: '/day',

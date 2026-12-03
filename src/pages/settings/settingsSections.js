@@ -3,10 +3,11 @@
 // status:
 //   'ready'    → funciona.
 //   'building' → se habilita en una fase siguiente de F3-15 (se ve, pero sin contenido aún).
+//   'preview'  → se ve como será, pero los botones aún no hacen nada (C8, plan 3-dic).
 //   'disabled' → depende de algo externo (limitación de Base44, mockup, textos
 //                legales o comercial): se muestra inhabilitada con "Próximamente".
 import {
-  User, Building2, CreditCard, Languages, Moon, Accessibility, Bell, Calculator,
+  User, Building2, CreditCard, Languages, Moon, Accessibility, Bell,
   FileText, Gift, MonitorSmartphone, ShieldCheck, KeyRound, LifeBuoy,
 } from 'lucide-react';
 
@@ -18,12 +19,11 @@ export const SETTINGS_SECTIONS = [
   { id: 'tema', group: 'preferencias', desc: { es: 'Apariencia de la aplicación.', en: 'App appearance.' }, icon: Moon, status: 'ready', es: 'Tema', en: 'Theme' },
   { id: 'accesibilidad', group: 'preferencias', desc: { es: 'Opciones para facilitar el uso.', en: 'Options that make the app easier to use.' }, icon: Accessibility, status: 'ready', es: 'Accesibilidad', en: 'Accessibility' },
   { id: 'notificaciones', group: 'preferencias', desc: { es: 'Qué avisos quieres recibir.', en: 'Which alerts you want to receive.' }, icon: Bell, status: 'ready', es: 'Notificaciones', en: 'Notifications' },
-  { id: 'costos', group: 'herramientas', desc: { es: 'Tu calculadora y tus cargos adicionales.', en: 'Your calculator and extra charges.' }, icon: Calculator, status: 'ready', es: 'Mis costos y cargos', en: 'My costs & charges' },
   { id: 'plantillas', group: 'herramientas', desc: { es: 'Tus propias plantillas para los correos del chat.', en: 'Your own templates for chat emails.' }, icon: FileText, status: 'ready', es: 'Plantillas de correo', en: 'Email templates' },
   { id: 'invita', group: 'herramientas', desc: { es: 'Bono de la Academia: primer mes gratis.', en: 'Academy bonus: first month free.' }, icon: Gift, status: 'ready', es: 'Invita y gana', en: 'Invite & earn' },
-  { id: 'dispositivos', group: 'seguridad', desc: { es: 'Equipos donde tienes la sesión abierta.', en: 'Devices where you are signed in.' }, icon: MonitorSmartphone, status: 'disabled', es: 'Mis dispositivos', en: 'My devices',
+  { id: 'dispositivos', group: 'seguridad', desc: { es: 'Equipos donde tienes la sesión abierta.', en: 'Devices where you are signed in.' }, icon: MonitorSmartphone, status: 'preview', es: 'Mis dispositivos', en: 'My devices',
     reason: { es: 'En evaluación por limitaciones de la plataforma.', en: 'Under review due to platform limitations.' } },
-  { id: 'seguridad', group: 'seguridad', desc: { es: 'Verificación en dos pasos.', en: 'Two-step verification.' }, icon: KeyRound, status: 'disabled', es: 'Seguridad', en: 'Security',
+  { id: 'seguridad', group: 'seguridad', desc: { es: 'Verificación en dos pasos.', en: 'Two-step verification.' }, icon: KeyRound, status: 'preview', es: 'Seguridad', en: 'Security',
     reason: { es: 'Verificación en dos pasos: en evaluación por limitaciones de la plataforma.', en: 'Two-step verification: under review due to platform limitations.' } },
   { id: 'privacidad', group: 'seguridad', desc: { es: 'Términos, privacidad y tus datos.', en: 'Terms, privacy and your data.' }, icon: ShieldCheck, status: 'ready', es: 'Privacidad y datos', en: 'Privacy & data' },
   { id: 'ayuda', group: 'soporte', desc: { es: 'Contacto con soporte y preguntas frecuentes.', en: 'Contact support and frequently asked questions.' }, icon: LifeBuoy, status: 'ready', es: 'Ayuda y soporte', en: 'Help & support' },

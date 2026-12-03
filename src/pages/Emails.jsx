@@ -29,6 +29,9 @@ import {
   saveStoredGoogleAuth,
   clearStoredGoogleAuth,
   requestGoogleToken,
+  obtenerPermisoGuardado,
+  conectarGmail,
+  GMAIL_NOT_CONNECTED,
 } from '@/lib/googleAuthHelper';
 
 // "trucky" NO es señal logística: aparece en los nombres de las propias cuentas
@@ -319,14 +322,22 @@ export default function Emails() {
   // ─── Estado de Conexión Google OAuth 2.0 ────────────────────────────────────
   const [googleConnectedEmail, setGoogleConnectedEmail] = useState('');
   const [oauthToken, setOauthToken] = useState('');
-  const GOOGLE_CLIENT_ID = '940005071153-h3ec1g6i15qo8nkabvrlgijbsas8g9ks.apps.googleusercontent.com';
 
   useEffect(() => {
-    if (activeProfileId) {
-      const { token, email } = getStoredGoogleAuth(activeProfileId);
-      setGoogleConnectedEmail(email || '');
-      setOauthToken(token || '');
+    if (!activeProfileId) return;
+    let activo = true;
+    const { token, email } = getStoredGoogleAuth(activeProfileId);
+    setGoogleConnectedEmail(email || '');
+    setOauthToken(token || '');
+    // E7: pestaña nueva o permiso vencido → se recupera del servidor sin pedir nada.
+    if (!token) {
+      obtenerPermisoGuardado(activeProfileId).then((r) => {
+        if (!activo || !r) return;
+        setOauthToken(r.token);
+        if (r.email) setGoogleConnectedEmail(r.email);
+      });
     }
+    return () => { activo = false; };
   }, [activeProfileId]);
 
   // Modal de redacción / respuesta
@@ -534,8 +545,10 @@ export default function Emails() {
     fetchEmails();
   }, [orgId, activeProfileId, googleConnectedEmail, isDemoUser]);
 
-  // Iniciar popup oficial de Google OAuth 2.0
-  const handleConnectGoogle = (promptMode = 'select_account') => {
+  // E7 (plan 3-dic): primero se pide el permiso al servidor (conexión guardada, sin
+  // ventanas); solo si el perfil no tiene Gmail conectado se abre el popup de Google,
+  // una sola vez. Antes el permiso vencía cada hora y había que volver a conectar.
+  const handleConnectGoogle = async () => {
     if (typeof window === 'undefined' || !window.google?.accounts?.oauth2) {
       toast({
         title: isEs ? 'Cargando Google...' : 'Loading Google...',
@@ -543,51 +556,25 @@ export default function Emails() {
       });
       return;
     }
-
     try {
-      const client = window.google.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email',
-        callback: async (tokenResponse) => {
-          if (tokenResponse?.error) {
-            console.error('[Google OAuth error]:', tokenResponse);
-            return;
-          }
-
-          if (tokenResponse?.access_token) {
-            const token = tokenResponse.access_token;
-            setOauthToken(token);
-
-            try {
-              const infoRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
-                headers: { Authorization: `Bearer ${token}` }
-              });
-              const info = await infoRes.json();
-              const connectedEmail = info.email || googleConnectedEmail || 'Google Account';
-              setGoogleConnectedEmail(connectedEmail);
-              saveStoredGoogleAuth(token, connectedEmail, activeProfileId);
-
-              toast({
-                title: isEs ? 'Cuenta de Google Conectada' : 'Google Account Connected',
-                description: isEs ? `Conectado como ${connectedEmail}. Sincronizando...` : `Connected as ${connectedEmail}. Syncing...`,
-              });
-
-              triggerSync(token, connectedEmail);
-            } catch (_) {
-              setGoogleConnectedEmail('Cuenta Conectada');
-              saveStoredGoogleAuth(token, googleConnectedEmail, activeProfileId);
-              triggerSync(token, googleConnectedEmail);
-            }
-          }
-        },
-      });
-
-      client.requestAccessToken({ prompt: promptMode });
+      const guardado = await obtenerPermisoGuardado(activeProfileId);
+      const r = guardado || await conectarGmail(activeProfileId, googleConnectedEmail);
+      const connectedEmail = r.email || googleConnectedEmail || 'Google Account';
+      setOauthToken(r.token);
+      setGoogleConnectedEmail(connectedEmail);
+      if (!guardado) {
+        toast({
+          title: isEs ? 'Cuenta de Google Conectada' : 'Google Account Connected',
+          description: isEs ? `Conectado como ${connectedEmail}. Sincronizando...` : `Connected as ${connectedEmail}. Syncing...`,
+        });
+      }
+      triggerSync(r.token, connectedEmail);
     } catch (err) {
-      console.error('Error al iniciar Google OAuth:', err);
+      if (String(err?.message || '') === GMAIL_NOT_CONNECTED) return; // ventana cerrada
+      console.error('Error al conectar Google:', err);
       toast({
         title: isEs ? 'Error al abrir Google' : 'Failed to launch Google',
-        description: err.message || 'Verifica que las ventanas emergentes estén permitidas.',
+        description: err?.message || 'Verifica que las ventanas emergentes estén permitidas.',
         variant: 'destructive',
       });
     }

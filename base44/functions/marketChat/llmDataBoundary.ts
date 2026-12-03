@@ -119,7 +119,7 @@ export function buildBoundaryFallbackMarkdown(locale: Locale = 'es'): string {
   }
   return [
     '⚠️ Encontré una cifra que no puedo confirmar contra los datos calculados, así que prefiero no mostrarla.',
-    'Decime la ruta o el dato puntual que te interesa y te la confirmo con el número exacto.',
+    'Dime la ruta o el dato puntual que te interesa y te lo confirmo con el número exacto.',
   ].join('\n');
 }
 

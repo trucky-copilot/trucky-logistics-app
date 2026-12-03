@@ -17,6 +17,19 @@ module.exports = {
         display: ['var(--t-font-display)'],
         mono: ['var(--t-font-mono)'],
       },
+      // C4: los tamaños de texto se multiplican por --trucky-text-scale (Accesibilidad).
+      fontSize: {
+        'xs': ['calc(0.75rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(1rem * var(--trucky-text-scale, 1))' }],
+        'sm': ['calc(0.875rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(1.25rem * var(--trucky-text-scale, 1))' }],
+        'base': ['calc(1rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(1.5rem * var(--trucky-text-scale, 1))' }],
+        'lg': ['calc(1.125rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(1.75rem * var(--trucky-text-scale, 1))' }],
+        'xl': ['calc(1.25rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(1.75rem * var(--trucky-text-scale, 1))' }],
+        '2xl': ['calc(1.5rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(2rem * var(--trucky-text-scale, 1))' }],
+        '3xl': ['calc(1.875rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(2.25rem * var(--trucky-text-scale, 1))' }],
+        '4xl': ['calc(2.25rem * var(--trucky-text-scale, 1))', { lineHeight: 'calc(2.5rem * var(--trucky-text-scale, 1))' }],
+        '5xl': ['calc(3rem * var(--trucky-text-scale, 1))', { lineHeight: '1' }],
+        '6xl': ['calc(3.75rem * var(--trucky-text-scale, 1))', { lineHeight: '1' }],
+      },
       boxShadow: {
         card: 'var(--t-shadow-card)',
         popover: 'var(--t-shadow-popover)',

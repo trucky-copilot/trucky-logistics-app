@@ -1,0 +1,20 @@
+{
+  "name": "GmailConnection",
+  "type": "object",
+  "description": "E7 (plan 3-dic): cuenta de Gmail conectada a un perfil. El permiso de larga duración va cifrado y solo lo leen las funciones del servidor.",
+  "properties": {
+    "usuario": { "type": "string", "description": "Correo del usuario de Trucky" },
+    "profile_id": { "type": "string", "description": "Perfil de Trucky (1, 2, …)" },
+    "gmail_email": { "type": "string", "description": "Cuenta de Gmail conectada" },
+    "refresh_token_cifrado": { "type": "string", "description": "Refresh token de Google cifrado con AES-GCM" },
+    "conectado_en": { "type": "string", "format": "date-time" },
+    "ultimo_uso": { "type": "string", "format": "date-time" }
+  },
+  "required": ["usuario", "profile_id", "gmail_email", "refresh_token_cifrado"],
+  "rls": {
+    "create": { "user_condition": { "role": "admin" } },
+    "read": { "user_condition": { "role": "admin" } },
+    "update": { "user_condition": { "role": "admin" } },
+    "delete": { "user_condition": { "role": "admin" } }
+  }
+}

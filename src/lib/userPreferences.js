@@ -22,7 +22,9 @@ export const DEFAULT_PREFS = {
   },
 };
 
-export const TEXT_SIZES = { normal: '100%', grande: '112.5%', muy_grande: '125%' };
+// C4 (plan 3-dic): escala SOLO las letras (variable CSS que usan los tamaños de texto
+// de Tailwind); botones, espacios y tarjetas mantienen su tamaño.
+export const TEXT_SIZES = { normal: 1, grande: 1.125, muy_grande: 1.25 };
 export const EXPIRY_DAYS = [7, 15, 30, 60];
 
 const storage = () => {
@@ -53,7 +55,8 @@ export function savePrefs(next) {
 export function applyAccessibility(a = DEFAULT_PREFS.accesibilidad) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  root.style.fontSize = TEXT_SIZES[a.tamano_texto] || '100%';
+  root.style.fontSize = '';
+  root.style.setProperty('--trucky-text-scale', String(TEXT_SIZES[a.tamano_texto] || 1));
   root.classList.toggle('reduce-motion', Boolean(a.reducir_movimiento));
   root.classList.toggle('high-contrast', Boolean(a.alto_contraste));
 }

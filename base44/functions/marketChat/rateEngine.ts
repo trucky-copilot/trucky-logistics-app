@@ -2041,7 +2041,12 @@ export const EXTRACTION_SCHEMA = {
     },
     respuesta_general: { type: 'string', description: "Tu respuesta general. Si el intent es draft_email, no redactes el correo aquí, simplemente pon un mensaje genérico de 'Redactando correo...' porque se hará en un segundo paso." },
     broker_name: { type: 'string', description: "El nombre del broker mencionado en el chat (ej. 'CH Robinson', 'TQL'). null si no se menciona." },
-    driver_name: { type: 'string', description: "El nombre del conductor mencionado en el chat. null si no se menciona." }
+    driver_name: { type: 'string', description: "El nombre del conductor mencionado en el chat. null si no se menciona." },
+    sub_peticiones: {
+      type: 'array',
+      items: { type: 'string' },
+      description: "E5: si el último mensaje pide dos o más cosas independientes, cada una reescrita como mensaje completo (máximo 3). Arreglo vacío si es una sola petición.",
+    },
   },
 };
 

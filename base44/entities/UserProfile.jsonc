@@ -66,6 +66,10 @@
     "invitado_por": {
       "type": "string",
       "description": "PM-03 (versión anterior, sin uso): el referido ahora queda en Organization.referido_por."
+    },
+    "foto_url": {
+      "type": "string",
+      "description": "C6 (plan 3-dic): foto de perfil subida en Configuración → Perfil personal."
     }
   },
   "required": [

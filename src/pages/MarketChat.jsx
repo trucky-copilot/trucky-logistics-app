@@ -347,6 +347,16 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
   );
 };
 
+// E6: el semáforo se dibuja siempre que haya un cálculo, también con un solo lugar
+// (antes exigía origen Y destino y, sin destino, salía el texto plano).
+const lugarValido = (v) => typeof v === 'string' && v.trim() !== '' && !v.toLowerCase().includes('unknown');
+function muestraSemaforo(msg) {
+  const sd = msg?.structuredData;
+  if (!sd || sd.intent !== 'rate_check' || !sd.calculo) return false;
+  if (String(msg.content || '').startsWith('```')) return false;
+  return lugarValido(sd.origen) || lugarValido(sd.destino) || lugarValido(sd.calculo?.ciudad);
+}
+
 export default function MarketChat() {
   const { userProfile, currentUser } = useAppState();
   const orgId = useOrganizationId();
@@ -809,7 +819,7 @@ export default function MarketChat() {
   const isChatLimitReached = maxMessages !== Infinity && userMessagesCount >= maxMessages;
 
   const sendMessage = async (text) => {
-    if (voz.listening) voz.stop();
+    voz.cancel(); // PM-01: corta el dictado; lo que llegue tarde no vuelve a la caja
     callar();
     if (isChatLimitReached) {
       toast?.({
@@ -934,7 +944,9 @@ export default function MarketChat() {
           content: cleanContent, 
           timestamp: new Date().toISOString(),
           translations: { [locale]: cleanContent },
-          ...(res.data.structuredData && { structuredData: res.data.structuredData })
+          ...(res.data.structuredData && { structuredData: res.data.structuredData }),
+          // E5: con varias peticiones, el texto de las demás va debajo del semáforo
+          ...(res.data.contenidoAdicional && { contenidoAdicional: res.data.contenidoAdicional })
         };
         if (conduccionRef.current) leer(cleanContent, locale);
         const updatedMessages = [...newMessages, assistantMsg];
@@ -1142,15 +1154,10 @@ export default function MarketChat() {
               {msg.role === 'assistant' ? (
                 <>
                   <div className="text-xs font-medium text-t-text-accent mb-1">TruckyAI</div>
-                  {msg.structuredData?.intent === 'rate_check' && 
-                   !msg.content?.startsWith('```') &&
-                   msg.structuredData?.origen && !msg.structuredData.origen.toLowerCase().includes('unknown') && 
-                   msg.structuredData?.destino && !msg.structuredData.destino.toLowerCase().includes('unknown') && (
+                  {muestraSemaforo(msg) && (
                     <MarketAdvisorCard data={msg.structuredData} costConfig={costConfig} />
                   )}
-                  {(!msg.structuredData || msg.structuredData.intent !== 'rate_check' || msg.content?.startsWith('```') ||
-                    !msg.structuredData.origen || msg.structuredData.origen.toLowerCase().includes('unknown') || 
-                    !msg.structuredData.destino || msg.structuredData.destino.toLowerCase().includes('unknown')) && (
+                  {(!muestraSemaforo(msg) || msg.contenidoAdicional) && (
                     <div className="prose t-prose prose-sm max-w-none [&>p]:mb-2 [&>p:last-child]:mb-0 [&>ul]:mb-2 [&>ol]:mb-2 [&>h1]:text-sm [&>h2]:text-sm [&>h3]:text-sm [&>strong]:text-foreground [&>pre]:whitespace-pre-wrap [&>pre]:break-words">
                       <ReactMarkdown
                         components={{
@@ -1169,7 +1176,7 @@ export default function MarketChat() {
                               : <code {...props} />
                         }}
                       >
-                        {msg.content}
+                        {muestraSemaforo(msg) ? msg.contenidoAdicional : msg.content}
                       </ReactMarkdown>
                     </div>
                   )}
@@ -1275,7 +1282,7 @@ export default function MarketChat() {
               {voz.supported && (
                 <button
                   type="button"
-                  onClick={() => (voz.listening ? voz.stop() : voz.start(input))}
+                  onClick={() => (voz.listening ? voz.stop() : voz.start())}
                   disabled={loading || translatingHistory || isChatLimitReached}
                   title={voz.listening ? (locale === 'en' ? 'Stop' : 'Detener') : (locale === 'en' ? 'Speak' : 'Hablar')}
                   aria-label={voz.listening ? (locale === 'en' ? 'Stop dictation' : 'Detener dictado') : (locale === 'en' ? 'Voice message' : 'Mensaje de voz')}
