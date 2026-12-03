@@ -18,6 +18,7 @@ import { useProfile } from '@/lib/ProfileContext';
 import { carrierForProfile, esCarrier } from '@/lib/profileCompany';
 import { useLanguage } from '@/lib/LanguageContext';
 import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
+import VerificationHistory from '@/components/documents/VerificationHistory';
 import DemoLimitModal from '@/components/DemoLimitModal';
 import {
   AUTOMATION_EMAIL_TO_CHECKER_KEY,
@@ -39,6 +40,8 @@ export default function DocumentAnalyzer() {
   const { isDemoUser, limits } = useDemo();
   const [showLimitModal, setShowLimitModal] = useState(false);
   const [monthlyDocCount, setMonthlyDocCount] = useState(0);
+  // Sube en 1 cada vez que termina un análisis: el historial se vuelve a leer.
+  const [historialKey, setHistorialKey] = useState(0);
   const [documentText, setDocumentText] = useState('');
   const [fileName, setFileName] = useState('');
   const [loading, setLoading] = useState(false);
@@ -359,6 +362,7 @@ export default function DocumentAnalyzer() {
 
         // U3: penalidad / TONU no pagado / MC inválido = alerta crítica, en todos los planes
         rawAnalysis = applyRiskGuards(rawAnalysis, textForType);
+        setHistorialKey((k) => k + 1);
 
         translationsCacheRef.current = { es: rawAnalysis, en: null };
 
@@ -782,6 +786,8 @@ Equipment: 20ft Dry...`}
           )}
         </div>
       )}
+
+      <VerificationHistory orgId={orgId} isEs={locale !== 'en'} refreshKey={historialKey} />
     </div>
   );
 }

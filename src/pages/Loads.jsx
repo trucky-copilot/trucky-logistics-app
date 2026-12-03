@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { base44 } from '@/api/base44Client';
-import { Plus, Package, Trash2, Pencil, UserCheck, Download, Archive } from 'lucide-react';
+import { Plus, Package, Trash2, Pencil, UserCheck, Download, Archive, FileText } from 'lucide-react';
 import StatusBadge from '@/components/StatusBadge';
 import LoadForm from '@/components/LoadForm';
 import DeleteConfirmModal from '@/components/DeleteConfirmModal';
@@ -19,6 +19,7 @@ import { AUTOMATION_CHECKER_TO_LOAD_KEY } from '@/lib/dispatchAutomation';
 import { effectiveRate, effectiveRpm, estimateProfit } from '@/lib/loadRate';
 import { weekRange, monthRange, inRange, availableMonths, isMonthClosed, periodTotals } from '@/lib/loadPeriods';
 import { downloadMonthlyLoadsPdf } from '@/lib/loadsMonthlyPdf';
+import { downloadLoadSheetPdf, puedeGenerarFicha } from '@/lib/loadSheetPdf';
 
 // Rango de fechas del periodo elegido ('all:' = sin corte, devuelve null).
 function rangeForPeriod(period) {
@@ -435,6 +436,16 @@ export default function Loads() {
                     <td className="px-4 py-3 hidden sm:table-cell"><StatusBadge status={load.estado || 'pendiente'} /></td>
                     <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center gap-1 justify-end">
+                        {puedeGenerarFicha(load) && (
+                          <button
+                            onClick={() => downloadLoadSheetPdf(load, { isEs }).catch(err =>
+                              toast({ title: isEs ? 'No se pudo generar el PDF' : 'Could not create the PDF', description: err?.message || '', variant: 'destructive' }))}
+                            className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground"
+                            title={isEs ? 'Descargar PDF' : 'Download PDF'}
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           onClick={() => handleEdit(load)}
                           className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground"

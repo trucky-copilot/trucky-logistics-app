@@ -98,7 +98,8 @@ export const GMAIL_CLIENT_ID_DEFAULT = '940005071153-h3ec1g6i15qo8nkabvrlgijbsas
 
 export function configGoogle(env: (k: string) => string | undefined): GoogleConfig {
   const clientId = env('GMAIL_CLIENT_ID') || GMAIL_CLIENT_ID_DEFAULT;
-  const clientSecret = env('GMAIL_CLIENT_SECRET') || '';
+  // El secreto puede estar guardado con cualquiera de los dos nombres en Base44.
+  const clientSecret = env('GMAIL_CLIENT_SECRET') || env('GOOGLE_CLIENT_SECRET') || '';
   if (!clientId || !clientSecret) throw new Error('GMAIL_NOT_CONFIGURED');
   return { clientId, clientSecret };
 }
