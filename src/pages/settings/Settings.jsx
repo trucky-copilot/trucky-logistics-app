@@ -1,7 +1,8 @@
 // F3-15 · Página de Configuración de la cuenta (se abre desde el menú Perfil).
 // Fase 1: Idioma y Tema funcionan (Mis costos y cargos se quitó en C7, plan 3-dic); el resto se habilita
 // en las fases siguientes o queda inhabilitado por dependencias externas.
-import React from 'react';
+import React, { useRef } from 'react';
+import { useCardReveal } from '@/lib/useCardReveal';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Check, Lock, Hammer, ArrowLeft } from 'lucide-react';
 import { useLanguage } from '@/lib/LanguageContext';
@@ -65,6 +66,8 @@ function Placeholder({ section, locale }) {
 export default function Settings() {
   const { seccion } = useParams();
   const navigate = useNavigate();
+  const mainRef = useRef(null);
+  useCardReveal(mainRef);
   const { locale, setLocale } = useLanguage();
   const { user } = useAuth();
   const current = findSection(seccion) || findSection('idioma');
@@ -132,7 +135,7 @@ export default function Settings() {
       </aside>
 
       {/* Contenido */}
-      <main className="flex-1 min-w-0 flex flex-col bg-t-bg-canvas md:rounded-3xl overflow-hidden">
+      <main ref={mainRef} className="flex-1 min-w-0 flex flex-col bg-t-bg-canvas md:rounded-3xl overflow-hidden">
         {/* Celular: volver + selector de sección */}
         <div className="md:hidden flex items-center gap-2 px-4 py-3 border-b border-border bg-t-bg-sidebar">
           <button type="button" onClick={volver} aria-label={tx(locale, 'Volver', 'Back')} className="p-1.5 rounded-lg hover:bg-foreground/5"><ArrowLeft className="w-5 h-5" /></button>

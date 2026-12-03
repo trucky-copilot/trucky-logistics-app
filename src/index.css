@@ -161,26 +161,33 @@
   animation: trucky-blink 1.4s ease-in-out infinite;
 }
 
-/* ── C3 (plan 3-dic): las tarjetas entran con un movimiento suave ──────── */
-@keyframes trucky-card-in {
-  from { opacity: 0; transform: translateY(18px) scale(0.98); }
-  to   { opacity: 1; transform: none; }
+/* ── C3 (ajuste 3-dic): las tarjetas aparecen al entrar en pantalla ───────
+   src/lib/useCardReveal.js marca cada tarjeta y la muestra cuando se ve (al abrir
+   una pantalla y al hacer scroll), una tras otra. El selector va con "html" para
+   ganarle a utilidades como transition-colors. */
+html .tarjeta-revelar {
+  opacity: 0;
+  transform: translateY(28px) scale(0.96);
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1) var(--retraso, 0ms),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) var(--retraso, 0ms),
+    box-shadow 0.25s ease, border-color 0.25s ease, background-color 0.25s ease;
+  will-change: opacity, transform;
 }
-/* Solo bloques (div, section, article, li), nunca botones ni enlaces: así un botón
-   que cambia de estilo al elegirlo no vuelve a animarse. */
-main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl) {
-  animation: trucky-card-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+html .tarjeta-revelar.tarjeta-visible {
+  opacity: 1;
+  transform: none;
 }
-/* Al pasar el mouse la tarjeta se levanta un poco. */
-main :is(div, section, article):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):not(:has(input, select, textarea)):hover {
-  transform: translateY(-3px);
-  box-shadow: 0 14px 30px -14px rgb(0 0 0 / 0.45);
+/* Al pasar el mouse la tarjeta se levanta (no en formularios). */
+html .tarjeta-revelar.tarjeta-visible:not(:has(input, select, textarea)):hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 36px -16px rgb(0 0 0 / 0.5);
 }
-main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(2) { animation-delay: 70ms; }
-main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(3) { animation-delay: 140ms; }
-main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(4) { animation-delay: 210ms; }
-main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-xl, .rounded-2xl):nth-child(n+5) { animation-delay: 280ms; }
+html.reduce-motion .tarjeta-revelar {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+}
 
 /* ── C1 (plan 3-dic): cambio de tema en círculo desde el botón (View Transitions) ── */
 ::view-transition-old(root),
@@ -190,6 +197,13 @@ main :is(div, section, article, li):is(.bg-card, .bg-t-bg-surface):is(.rounded-x
 }
 ::view-transition-new(root) { z-index: 2; }
 ::view-transition-old(root) { z-index: 1; }
+/* Mientras cambia el tema no corre ninguna otra transición de color: así la foto
+   del tema nuevo sale completa y el círculo se ve limpio. */
+html.cambiando-tema *,
+html.cambiando-tema *::before,
+html.cambiando-tema *::after {
+  transition: none !important;
+}
 
 /* Ajuste 3-dic: las animaciones se apagan solo con Configuración → Accesibilidad →
    Reducir movimiento. Antes también se apagaban si Windows tenía desactivados los

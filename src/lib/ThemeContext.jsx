@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 // Mismo almacenamiento que lee el script de index.html antes del primer render,
 // así el tema no parpadea al cargar.
@@ -51,14 +52,20 @@ export function ThemeProvider({ children }) {
     }
     const { x, y } = origen;
     const radio = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
-    const transicion = document.startViewTransition(() => applyTheme(value));
-    setThemeState(value);
+    // Ajuste 3-dic (fluidez): sin transiciones de color durante el cambio y con React
+    // ya actualizado dentro de la captura, para que el círculo muestre el tema completo.
+    root.classList.add('cambiando-tema');
+    const transicion = document.startViewTransition(() => {
+      flushSync(() => setThemeState(value));
+      applyTheme(value);
+    });
     transicion.ready.then(() => {
       root.animate(
         { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radio}px at ${x}px ${y}px)`] },
-        { duration: 550, easing: 'ease-in-out', pseudoElement: '::view-transition-new(root)' },
+        { duration: 700, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' },
       );
     }).catch(() => {});
+    transicion.finished.finally(() => root.classList.remove('cambiando-tema'));
   }, []);
 
   return (

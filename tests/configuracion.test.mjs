@@ -41,7 +41,9 @@ test('C6: foto de perfil válida', () => {
 test('C1/C3/C5: tema en círculo, tarjetas animadas y contraste de 2 px', () => {
   assert.match(leer('../src/lib/ThemeContext.jsx'), /startViewTransition/);
   const css = leer('../src/index.css');
-  assert.match(css, /@keyframes trucky-card-in/);
+  assert.match(css, /html \.tarjeta-revelar\.tarjeta-visible/);
+  assert.match(leer('../src/lib/useCardReveal.js'), /IntersectionObserver/);
+  assert.match(leer('../src/lib/ThemeContext.jsx'), /flushSync/);
   assert.match(leer('../src/theme/trucky-tokens.css'), /border-width: 1\.5px;/);
 });
 

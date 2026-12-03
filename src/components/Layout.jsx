@@ -1,5 +1,6 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useCardReveal } from '@/lib/useCardReveal';
 import {
   LayoutDashboard, MessageSquare, Mail, FileSearch, Calculator,
   Truck, Users, Package, Building2, Bell, Menu, X,
@@ -43,6 +44,9 @@ export default function Layout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const { user, logout } = useAuth();
+  // C3: las tarjetas de cada pantalla aparecen con movimiento al entrar en pantalla.
+  const mainRef = useRef(null);
+  useCardReveal(mainRef);
   const { t, locale, setLocale } = useLanguage();
   const navigate = useNavigate();
   const { isDemoUser, limits, loading: planLoading } = useDemo();
@@ -250,7 +254,7 @@ export default function Layout() {
         <OperationalReadinessBanner />
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
+        <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
           <Outlet />
         </main>
       </div>
