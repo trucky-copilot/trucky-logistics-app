@@ -25,3 +25,11 @@ test('el chat lee solo con el modo activo y se calla al enviar o empezar otra co
   assert.match(src, /voz\.cancel\(\);[^\n]*\r?\n\s*callar\(\);/);
   assert.match(src, /const startNew = async \(\) => \{\r?\n\s*callar\(\);/);
 });
+
+test('la voz lee por frases y elige una voz del idioma', async () => {
+  const { partirEnFrases, elegirVoz } = await import('../src/lib/speakText.js');
+  assert.deepEqual(partirEnFrases('Hola. ¿Cómo vas?'), ['Hola. ¿Cómo vas?']);
+  assert.ok(partirEnFrases('a '.repeat(300)).every((t) => t.length <= 180));
+  assert.equal(elegirVoz([{ lang: 'en-US', name: 'x' }, { lang: 'es-MX', name: 'y' }], 'es-US').name, 'y');
+  assert.equal(elegirVoz([], 'es-US'), null);
+});

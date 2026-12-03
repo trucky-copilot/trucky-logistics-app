@@ -12,7 +12,7 @@ import { useEffectivePlan as useDemo } from '@/lib/LivePlanProvider';
 import { useVoiceInput } from '@/lib/useVoiceInput';
 import { leer, callar, puedeLeer } from '@/lib/speakText';
 import { usePrefs } from '@/pages/settings/sections/PreferenceControls';
-import { sendEmailWithAutoAuth, connectGmail, getStoredGoogleAuth, GMAIL_NOT_CONNECTED } from '@/lib/googleAuthHelper';
+import { sendEmailWithAutoAuth, connectGmail, getStoredGoogleAuth, gmailVencido, GMAIL_NOT_CONNECTED } from '@/lib/googleAuthHelper';
 
 const SESSION_KEY = 'trucky_chat_session';
 
@@ -103,8 +103,13 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
   const [sender, setSender] = useState('');
   // G2: cuenta elegida en la plantilla (línea "From:" del borrador).
   const [cuentaPlantilla, setCuentaPlantilla] = useState('');
+  // QA 2-dic: la conexión venció → el botón dice "Reconectar Gmail" en vez de mostrar la cuenta.
+  const [vencida, setVencida] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [sendError, setSendError] = useState('');
+  const vencidaMsg = locale === 'en'
+    ? 'Your Gmail connection expired. Click "Reconnect Gmail" to keep sending from this account.'
+    : 'La conexión con Gmail venció. Haz clic en "Reconectar Gmail" para seguir enviando desde esta cuenta.';
   const notConnectedMsg = locale === 'en'
     ? 'Gmail is not connected. Click "Connect Gmail" and choose the account you want to send from.'
     : 'No tienes Gmail conectado. Haz clic en "Conectar Gmail" y elige la cuenta desde la que quieres enviar.';
@@ -114,6 +119,7 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
     try {
       const hint = getStoredGoogleAuth(activeProfileId).email || currentUser?.email || '';
       setSender(await connectGmail(activeProfileId, hint));
+      setVencida(false);
     } catch {
       setSendError(locale === 'en' ? 'Gmail could not be connected (the Google window was closed or blocked). Try again.' : 'No se pudo conectar Gmail (la ventana de Google se cerró o fue bloqueada). Intenta de nuevo.');
     } finally { setConnecting(false); }
@@ -141,6 +147,15 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
     setCuentaPlantilla(fromLine ? fromLine[1].toLowerCase() : '');
     setSender(fromLine ? fromLine[1].toLowerCase() : (stored.email || (stored.token ? 'Gmail' : '')));
     setSendError('');
+    setVencida(false);
+    if (!fromLine) {
+      gmailVencido(activeProfileId).then((v) => {
+        if (!v) return;
+        setVencida(true);
+        setSender('');
+        setSendError(vencidaMsg);
+      });
+    }
 
     // Los correos siempre van en inglés (decisión 13-nov), también el asunto por defecto.
     setSubject(subjectMatch ? subjectMatch[1].trim() : 'Rate Quote - Trucky');
@@ -183,7 +198,7 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
         });
       }
     } catch (err) {
-      if (err?.message === GMAIL_NOT_CONNECTED) { setSender(''); setSendError(notConnectedMsg); }
+      if (err?.message === GMAIL_NOT_CONNECTED) { setSender(''); setVencida(true); setSendError(vencidaMsg); }
       else toast?.({
         title: locale === 'en' ? 'Failed to send' : 'Fallo en el despacho',
         description: err.message,
@@ -322,7 +337,7 @@ const CodeBlock = ({ node, orgId, activeProfileId, locale, toast, ...props }) =>
                     className="flex items-center gap-2 px-5 py-2 rounded-full text-xs font-bold bg-primary hover:bg-t-action-primary-hover text-primary-foreground transition-all disabled:opacity-50"
                   >
                     {connecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
-                    <span>{locale === 'en' ? 'Connect Gmail' : 'Conectar Gmail'}</span>
+                    <span>{vencida ? (locale === 'en' ? 'Reconnect Gmail' : 'Reconectar Gmail') : (locale === 'en' ? 'Connect Gmail' : 'Conectar Gmail')}</span>
                   </button>
                 )}
                 {sender && <button
@@ -379,7 +394,12 @@ export default function MarketChat() {
   conduccionRef.current = conduccion;
   useEffect(() => { if (!conduccion) callar(); }, [conduccion]);
   useEffect(() => () => callar(), []);
-  const toggleConduccion = () => updatePrefs('accesibilidad', { modo_conduccion: !conduccion });
+  const toggleConduccion = () => {
+    const activar = !conduccion;
+    updatePrefs('accesibilidad', { modo_conduccion: activar });
+    // Ajuste 3-dic: al activarlo se oye una confirmación (y el navegador habilita la voz con este clic).
+    if (activar) leer(locale === 'en' ? 'Driving mode on. I will read the answers out loud.' : 'Modo conducción activado. Te leeré las respuestas en voz alta.', locale);
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [costConfig, setCostConfig] = useState(null);

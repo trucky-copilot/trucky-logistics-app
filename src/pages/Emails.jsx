@@ -322,6 +322,8 @@ export default function Emails() {
   // ─── Estado de Conexión Google OAuth 2.0 ────────────────────────────────────
   const [googleConnectedEmail, setGoogleConnectedEmail] = useState('');
   const [oauthToken, setOauthToken] = useState('');
+  // QA 2-dic: la conexión venció (Google quitó el permiso): se muestra "Reconectar Gmail".
+  const [conexionVencida, setConexionVencida] = useState(false);
 
   useEffect(() => {
     if (!activeProfileId) return;
@@ -329,10 +331,12 @@ export default function Emails() {
     const { token, email } = getStoredGoogleAuth(activeProfileId);
     setGoogleConnectedEmail(email || '');
     setOauthToken(token || '');
+    setConexionVencida(false);
     // E7: pestaña nueva o permiso vencido → se recupera del servidor sin pedir nada.
     if (!token) {
       obtenerPermisoGuardado(activeProfileId).then((r) => {
-        if (!activo || !r) return;
+        if (!activo) return;
+        if (!r) { setConexionVencida(Boolean(email)); return; }
         setOauthToken(r.token);
         if (r.email) setGoogleConnectedEmail(r.email);
       });
@@ -560,6 +564,7 @@ export default function Emails() {
       const guardado = await obtenerPermisoGuardado(activeProfileId);
       const r = guardado || await conectarGmail(activeProfileId, googleConnectedEmail);
       const connectedEmail = r.email || googleConnectedEmail || 'Google Account';
+      setConexionVencida(false);
       setOauthToken(r.token);
       setGoogleConnectedEmail(connectedEmail);
       if (!guardado) {
@@ -582,6 +587,7 @@ export default function Emails() {
 
   const clearExpiredToken = () => {
     setOauthToken('');
+    setConexionVencida(true);
     if (activeProfileId) {
       clearStoredGoogleAuth(activeProfileId);
     }
@@ -1645,11 +1651,18 @@ export default function Emails() {
           </div>
           <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5 flex-wrap">
             <span>
-              {googleConnectedEmail && googleConnectedEmail.includes('@')
+              {conexionVencida && googleConnectedEmail && googleConnectedEmail.includes('@')
+                ? (isEs ? 'La conexión con Gmail venció · vuelve a conectarla para sincronizar y enviar' : 'Your Gmail connection expired · reconnect it to sync and send')
+                : googleConnectedEmail && googleConnectedEmail.includes('@')
                 ? (isEs ? 'Conectado a Gmail · Filtro inteligente anti-ruido activado' : 'Connected to Gmail · Smart logistics filter active')
                 : (isEs ? 'Gmail sin conectar · Filtro inteligente anti-ruido activado' : 'Gmail not connected · Smart logistics filter active')}
             </span>
-            {googleConnectedEmail && googleConnectedEmail.includes('@') ? (
+            {conexionVencida && googleConnectedEmail && googleConnectedEmail.includes('@') ? (
+              <button type="button" onClick={() => handleConnectGoogle()}
+                className="px-2.5 py-0.5 rounded-md bg-amber-500/15 text-[11px] font-semibold text-t-warning border border-amber-500/40 hover:bg-amber-500/25">
+                {isEs ? `Reconectar Gmail · ${googleConnectedEmail}` : `Reconnect Gmail · ${googleConnectedEmail}`}
+              </button>
+            ) : googleConnectedEmail && googleConnectedEmail.includes('@') ? (
               <span className="px-2 py-0.5 rounded-md bg-muted text-[11px] font-medium text-foreground border border-border">
                 {googleConnectedEmail}
               </span>

@@ -2,6 +2,7 @@
 import React from 'react';
 import { Type, PauseCircle, Contrast, Car } from 'lucide-react';
 import { Card, SwitchRow, OptionGroup, usePrefs } from './PreferenceControls';
+import { leer } from '@/lib/speakText';
 
 const tx = (locale, es, en) => (locale === 'en' ? en : es);
 
@@ -35,8 +36,8 @@ export default function AccessibilitySection({ locale }) {
         <SwitchRow
           id="pref-motion"
           icon={PauseCircle}
-          title={tx(locale, 'Reducir movimiento', 'Reduce motion')}
-          desc={tx(locale, 'Reduce las animaciones de la aplicación.', 'Reduces the app animations.')}
+          title={tx(locale, 'Quitar animaciones', 'Turn off animations')}
+          desc={tx(locale, 'Quita el movimiento de las tarjetas.', 'Removes the card movement.')}
           checked={a.reducir_movimiento}
           onChange={(v) => set({ reducir_movimiento: v })}
         />
@@ -56,7 +57,7 @@ export default function AccessibilitySection({ locale }) {
           title={tx(locale, 'Modo conducción', 'Driving mode')}
           desc={tx(locale, 'Trucky lee en voz alta las respuestas del chat, además de mostrarlas en texto.', 'Trucky reads chat answers out loud, in addition to showing them as text.')}
           checked={Boolean(a.modo_conduccion)}
-          onChange={(v) => set({ modo_conduccion: v })}
+          onChange={(v) => { set({ modo_conduccion: v }); if (v) leer(tx(locale, 'Modo conducción activado. Te leeré las respuestas del chat en voz alta.', 'Driving mode on. I will read the chat answers out loud.'), locale); }}
         />
       </Card>
 

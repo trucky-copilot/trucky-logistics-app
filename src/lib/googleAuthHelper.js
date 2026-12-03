@@ -92,8 +92,19 @@ export async function obtenerPermisoGuardado(profileId = ultimoPerfil, gmailEmai
       if (!gmailEmail) saveStoredGoogleAuth(d.accessToken, d.email, profileId, d.expiresAt);
       return { token: d.accessToken, email: d.email || gmailEmail || null };
     }
-  } catch (_) { /* sin conexión guardada o servicio no configurado */ }
+  } catch (_) { /* sin conexión guardada, vencida o servicio no configurado */ }
   return null;
+}
+
+/**
+ * QA 2-dic: ¿la conexión de Gmail del perfil venció? Hay una cuenta recordada pero
+ * no hay permiso vigente ni el servidor pudo dar uno. Las pantallas muestran
+ * "Reconectar Gmail" en vez de "Conectado".
+ */
+export async function gmailVencido(profileId = ultimoPerfil) {
+  const { token, email } = getStoredGoogleAuth(profileId);
+  if (token || !email) return false;
+  return !(await obtenerPermisoGuardado(profileId));
 }
 
 // E7: popup de Google en modo "código" (no vence cada hora: el servidor lo canjea).
@@ -159,6 +170,8 @@ export async function conectarGmail(profileId = ultimoPerfil, loginHint = '', { 
 // loginHint: sugiere a Google la cuenta del perfil para no cambiarla por error.
 export const GMAIL_NOT_CONNECTED = 'GMAIL_NOT_CONNECTED';
 export const GOOGLE_POPUP_TIMEOUT_MS = 60000;
+// QA 2-dic: la renovación en silencio no puede dejar el envío 30 s en "Enviando…".
+const SILENCIO_TIMEOUT_MS = 8000;
 
 // G1 (plan 3-dic): cuentas de Gmail del perfil (sin tokens).
 export async function listarCuentasGmail(profileId = ultimoPerfil) {
@@ -190,7 +203,7 @@ function pedirPermisoTemporal(promptMode = '', loginHint = '') {
     // QA 13-nov: si la ventana de Google se cerraba o se bloqueaba, la promesa no
     // terminaba nunca y el envío quedaba en "Enviando…". Ahora se corta siempre.
     let done = false;
-    const timer = setTimeout(() => reject(new Error(GMAIL_NOT_CONNECTED)), GOOGLE_POPUP_TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error(GMAIL_NOT_CONNECTED)), promptMode ? GOOGLE_POPUP_TIMEOUT_MS : SILENCIO_TIMEOUT_MS);
     const resolve = (v) => { if (!done) { done = true; clearTimeout(timer); _resolve(v); } };
     const reject = (e) => { if (!done) { done = true; clearTimeout(timer); _reject(e); } };
     if (typeof window === 'undefined' || !window.google?.accounts?.oauth2) {

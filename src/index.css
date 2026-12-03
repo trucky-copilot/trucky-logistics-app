@@ -173,6 +173,10 @@ html .tarjeta-revelar {
 html .tarjeta-revelar.tarjeta-fila:not(.tarjeta-visible) {
   transform: translateX(-14px);
 }
+/* Los bloques de un módulo suben un poco, sin achicarse. */
+html .tarjeta-revelar.tarjeta-bloque:not(.tarjeta-visible) {
+  transform: translateY(16px);
+}
 html .tarjeta-revelar {
   transition:
     opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1) var(--retraso, 0ms),
@@ -185,7 +189,7 @@ html .tarjeta-revelar.tarjeta-visible {
   transform: none;
 }
 /* Al pasar el mouse la tarjeta se levanta (no en formularios). */
-html .tarjeta-revelar.tarjeta-visible:not(.tarjeta-fila):not(:has(input, select, textarea)):hover {
+html .tarjeta-revelar.tarjeta-visible:not(.tarjeta-fila):not(.tarjeta-bloque):not(:has(input, select, textarea)):hover {
   transform: translateY(-4px);
   box-shadow: 0 18px 36px -16px rgb(0 0 0 / 0.5);
 }
@@ -194,6 +198,13 @@ html.reduce-motion .tarjeta-revelar {
   transform: none !important;
   transition: none !important;
 }
+
+/* Ajuste 3-dic: cada módulo entra con un movimiento suave al abrirlo. */
+@keyframes trucky-pagina-entrar {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: none; }
+}
+.pagina-entrar { animation: trucky-pagina-entrar 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
 /* ── C1 (plan 3-dic): cambio de tema en círculo desde el botón (View Transitions) ── */
 ::view-transition-old(root),

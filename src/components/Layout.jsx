@@ -255,7 +255,14 @@ export default function Layout() {
 
         {/* Page content */}
         <main ref={mainRef} className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
-          <Outlet />
+          {/* Ajuste 3-dic: cada módulo entra con movimiento; el chat se queda quieto. */}
+          <div
+            key={location.pathname}
+            className={isChat ? 'h-full' : 'min-h-full pagina-entrar'}
+            {...(isChat ? { 'data-sin-animacion': '' } : { 'data-pagina': '' })}
+          >
+            <Outlet />
+          </div>
         </main>
       </div>
 

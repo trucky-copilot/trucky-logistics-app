@@ -69,3 +69,20 @@ test('G1/G2: correos conectados y plantillas con nombre, cuenta y variables', ()
 test('ajuste 3-dic: cada petición sale como mensaje aparte', () => {
   assert.match(leer('../src/pages/MarketChat.jsx'), /\.\.\.newMessages, \.\.\.assistantMsgs/);
 });
+
+test('ajuste 3-dic (2): Quitar animaciones, módulos con movimiento y chat quieto', () => {
+  const acc = leer('../src/pages/settings/sections/AccessibilitySection.jsx');
+  assert.match(acc, /'Quitar animaciones'/);
+  assert.match(acc, /'Quita el movimiento de las tarjetas\.'/);
+  const layout = leer('../src/components/Layout.jsx');
+  assert.match(layout, /key=\{location\.pathname\}/);
+  assert.match(layout, /'data-sin-animacion': ''/);
+  assert.match(leer('../src/pages/settings/Settings.jsx'), /key=\{current\.id\} data-pagina/);
+  assert.match(leer('../src/lib/useCardReveal.js'), /closest\('\[data-sin-animacion\]'\)/);
+});
+
+test('QA 2-dic: Gmail vencido muestra Reconectar', () => {
+  assert.match(leer('../src/pages/Emails.jsx'), /Reconectar Gmail/);
+  assert.match(leer('../src/pages/MarketChat.jsx'), /'Reconectar Gmail'/);
+  assert.match(leer('../src/lib/googleAuthHelper.js'), /export async function gmailVencido/);
+});
