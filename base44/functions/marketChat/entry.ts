@@ -54,6 +54,7 @@ import {
   buildDrayageRoundTripMarkdown,
   filterAccessorialsByTriggers,
   applyCustomAccessorials,
+  formatUSD,
 } from './rateEngine.ts';
 import type { Tamano, CalculatedQuote } from './rateEngine.ts';
 import { getRouteCounts, loadAccessorials } from './rateTable.ts';
@@ -1449,14 +1450,24 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
     const rpmEnMensaje = rpmOfertaMatch && Number(rpmOfertaMatch[1]) > 0.5 && Number(rpmOfertaMatch[1]) <= 20
       ? Number(rpmOfertaMatch[1])
       : null;
-    // QA 4-dic: si el mensaje trae el TOTAL ("1800 firm") y además una tarifa por milla
-    // ("thats like 2.6/mi?"), la oferta es el total y la por milla es la cuenta del
-    // usuario, que se revisa abajo.
+    // QA 4-dic: si el mensaje trae un TOTAL ("1800 firm") y además una TARIFA POR MILLA
+    // ("thats like 2.6/mi?"), no se adivina cuál es la oferta: se pregunta abajo.
     const totalEnMensaje = typeof raw.tarifa_ofrecida === 'number' && raw.tarifa_ofrecida >= 100 && msgSinComas.includes(String(raw.tarifa_ofrecida));
     const tarifaOfrecidaRpm = totalEnMensaje ? null : rpmEnMensaje;
-    const rpmQueCalculoElUsuario = totalEnMensaje ? rpmEnMensaje : null;
     const notas: string[] = [];
     const L = (es: string, en: string) => (locale === 'en' ? en : es);
+    // Como lo haría un asistente: con dos ofertas posibles en el mismo mensaje, pregunta
+    // qué quiere saber y, con su respuesta, recomienda aceptar o rechazar.
+    if (totalEnMensaje && rpmEnMensaje != null) {
+      const total = formatUSD(raw.tarifa_ofrecida);
+      const rpm = `$${rpmEnMensaje.toFixed(2)}`;
+      const pregunta = L(
+        `Para recomendarte bien, ¿qué quieres saber?\n1. Cuánto es el RPM si el broker paga **${total} en total**.\n2. Si te está ofreciendo **${rpm} por milla**.\n\nRespóndeme "${total} total" o "${rpm} por milla" y te digo si aceptarla o rechazarla.`,
+        `To give you the right call, what do you want to know?\n1. The RPM if the broker pays **${total} total**.\n2. Whether they're offering **${rpm} per mile**.\n\nReply "${total} total" or "${rpm} per mile" and I'll tell you whether to take it or pass.`,
+      );
+      return Response.json({ content: conFronteraVerificada(pregunta, new Set()) }, { headers: corsHeaders });
+    }
+
     // QA 4-dic: la tarjeta muestra "Origen → Destino" (antes solo salía el origen).
     const ponerRutaTexto = (q: CalculatedQuote) => {
       const o = typeof raw.origen === 'string' ? raw.origen.trim() : '';
@@ -1481,14 +1492,10 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
     }
 
     if (raw.equipo === 'drayage') {
-      let tamano: Tamano | null = ['20', '40', '45', '20_heavy'].includes(raw.tamano) ? (raw.tamano as Tamano) : null;
-      // QA 4-dic: como haría un dispatcher, se responde con el tamaño más común (40')
-      // y se dice el supuesto, en vez de frenar la respuesta para preguntar.
+      const tamano: Tamano | null = ['20', '40', '45', '20_heavy'].includes(raw.tamano) ? (raw.tamano as Tamano) : null;
       if (!tamano) {
-        tamano = '40';
-        notas.push(L(`ℹ️ Supuse un contenedor de **40'**. Si es de 20' o 45', dímelo y lo ajusto.`, `ℹ️ I assumed a **40'** container. If it's a 20' or 45', tell me and I'll adjust.`));
-      }
-      {
+        content = buildEquipmentQuestionMarkdown('size', locale);
+      } else {
         const outcome = resolveDrayageQuote({
           origenRaw: raw.origen,
           destinoRaw: raw.destino,
@@ -1521,14 +1528,10 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
         }
       }
     } else {
-      let resolvedEquipment = resolveEquipment(raw.equipo);
-      // QA 4-dic: sin equipo no se frena la respuesta. Se usa dry van (el más común),
-      // se dice el supuesto y el usuario puede corregirlo. Tu costo y tu meta no
-      // dependen del equipo.
-      if (resolvedEquipment.status === 'ask' && resolvedEquipment.reason === 'missing') {
-        resolvedEquipment = resolveEquipment('dry_van');
-        notas.push(L(`ℹ️ Supuse **dry van** para comparar con el mercado. Si es reefer, flatbed u otro equipo, dímelo y lo ajusto.`, `ℹ️ I assumed **dry van** to compare with the market. If it's reefer, flatbed or other equipment, tell me and I'll adjust.`));
-      }
+      // Cotizar contra el mercado SÍ necesita el equipo: si no lo dijo, se pregunta.
+      // Las cuentas que no dependen del equipo (RPM real, mínimo para una meta, revisar
+      // una división) no llegan aquí: las responde la IA con la cuenta verificada.
+      const resolvedEquipment = resolveEquipment(raw.equipo);
       if (resolvedEquipment.status === 'ask') {
         content = buildEquipmentQuestionMarkdown(resolvedEquipment.reason, locale);
       } else if (lugaresSueltos) {
@@ -1636,12 +1639,6 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
     // por eso van después del bloqueo de cifras.
     if (calculo && calculo.tarifaOfrecida != null && calculo.millasIda > 0) {
       const rpmReal = calculo.tarifaOfrecida / calculo.millasIda;
-      if (rpmQueCalculoElUsuario != null) {
-        const bien = Math.abs(rpmQueCalculoElUsuario - rpmReal) <= 0.05;
-        notas.push(bien
-          ? L(`✔️ Tu cuenta está bien: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**.`, `✔️ Your math checks out: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**.`)
-          : L(`✏️ Revisé tu cuenta: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**, no $${rpmQueCalculoElUsuario.toFixed(2)}/mi.`, `✏️ I checked your math: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**, not $${rpmQueCalculoElUsuario.toFixed(2)}/mi.`));
-      }
       if (millasDeadhead > 0) {
         const totalMillas = calculo.millasIda + millasDeadhead;
         const rpmConDh = calculo.tarifaOfrecida / totalMillas;

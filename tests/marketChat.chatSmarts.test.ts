@@ -3,9 +3,9 @@
 import { assert, assertEquals } from 'jsr:@std/assert';
 import {
   normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados,
-  millasNoCoinciden, traducirEtiqueta, detentionDeTabla,
+  traducirEtiqueta, detentionDeTabla, difiereMasDe90,
 } from '../base44/functions/marketChat/chatSmarts.ts';
-import { resolveGenericQuote, resolveEquipment, buildRateCheckMarkdown } from '../base44/functions/marketChat/rateEngine.ts';
+import { resolveGenericQuote, resolveDrayageQuote, resolveEquipment, buildRateCheckMarkdown } from '../base44/functions/marketChat/rateEngine.ts';
 
 Deno.test('chat: "1k", "3.5k" y "44k lbs" se leen como miles', () => {
   assertEquals(normalizarNumerosK('orlando > houston 1k miles paying 2.2k'), 'orlando > houston 1000 miles paying 2200');
@@ -57,11 +57,19 @@ Deno.test('chat: ruta entre dos estados sin ciudades', () => {
   assertEquals(rutaEntreEstados('send it to me or in a van'), null);
 });
 
-Deno.test('chat: una fila de tabla con millas muy distintas no describe el viaje', () => {
-  assertEquals(millasNoCoinciden(238, 35), true); // Tampa→Lakeland vs. Miami→Lakeland
-  assertEquals(millasNoCoinciden(660, 664), false);
-  assertEquals(millasNoCoinciden(13, 25, { pct: 0.2, minMillas: 5 }), true); // el usuario dijo 25 mi
-  assertEquals(millasNoCoinciden(13, 25), false); // con millas de mapa, 12 mi no es grave
+Deno.test('tarifas fijas: una ruta corta de la tabla del admin conserva su precio y sus millas', () => {
+  const eq = resolveEquipment('dry_van');
+  assert(eq.status === 'ok');
+  // Aunque el usuario o Google Maps digan otras millas, manda la tabla de distancias cortas.
+  for (const millas of [25, 13, 40]) {
+    const out = resolveGenericQuote({
+      origenRaw: 'Doral, FL', destinoRaw: 'Hialeah, FL', equipment: eq.equipment,
+      millasIdaDeclaradas: millas, millasDelUsuario: true, pagoCamionRpm: null,
+      tarifaOfrecida: 275, costoPorMillaPropio: 1.75, tarifaObjetivaPropia: 3,
+    });
+    assert(out.kind === 'quote');
+    assertEquals(out.calculo.fuenteMillas, 'tabla', `millas ${millas}`);
+  }
 });
 
 Deno.test('chat: textos de tablas en español se muestran en inglés', () => {
@@ -77,7 +85,7 @@ Deno.test('chat: el detention del chat sale de la tabla de cargos', () => {
   assertEquals(detentionDeTabla([{ concepto: 'Hazmat', monto: '$100' }]), null);
 });
 
-Deno.test('tarjeta: muestra origen → destino, millas de mapa sin "dato del usuario", y no recomienda menos que el mercado', () => {
+Deno.test('tarjeta: muestra origen → destino y las millas de mapa sin "dato del usuario"; la recomendación sigue siendo tu objetivo', () => {
   const eq = resolveEquipment('dry_van');
   assert(eq.status === 'ok');
   const out = resolveGenericQuote({
@@ -91,12 +99,8 @@ Deno.test('tarjeta: muestra origen → destino, millas de mapa sin "dato del usu
   const md = buildRateCheckMarkdown(out.calculo, 'en');
   assert(md.includes('Jacksonville, FL → Charlotte, NC'));
   assert(!md.includes('user-provided'));
-  const objetivo = Math.round(out.calculo.objetivo);
-  assert(md.includes(`$${objetivo.toLocaleString('en-US')}`));
-  // "Apunta a mínimo" nunca es menor que el objetivo de mercado.
-  const reco = md.split('\n').find((l) => l.startsWith('Aim for at least')) || '';
-  const total = Number((reco.match(/\(\$([\d,]+) total\)/) || [])[1]?.replace(/,/g, ''));
-  assert(total >= objetivo, reco);
+  // "Apunta a mínimo" = tu tarifa objetivo × millas (lógica de siempre).
+  assert(md.includes('Aim for at least **$3.00/mi ($1,149 total)**'));
 });
 
 Deno.test('tarjeta: la oferta también se muestra por milla', () => {
@@ -109,4 +113,35 @@ Deno.test('tarjeta: la oferta también se muestra por milla', () => {
   });
   assert(out.kind === 'quote');
   assert(buildRateCheckMarkdown(out.calculo, 'en').includes('= $5.45/mi over 330 mi'));
+});
+
+Deno.test('millas: la regla del 90% compara Google Maps contra la fila de la tabla', () => {
+  assertEquals(difiereMasDe90(238, 35), true);   // Tampa→Lakeland: la fila mide desde Miami
+  assertEquals(difiereMasDe90(13, 10), false);   // Doral→Hialeah: diferencia normal
+  assertEquals(difiereMasDe90(664, 660), false);
+  assertEquals(difiereMasDe90(null, 35), false);
+});
+
+Deno.test('drayage: Tampa→Lakeland usa las millas de Google Maps y la tarifa fija de esa distancia', () => {
+  const out = resolveDrayageQuote({
+    origenRaw: 'Tampa, FL', destinoRaw: 'Lakeland, FL', tamano: '20',
+    millasIdaDeclaradas: 35, millasDelUsuario: false, pagoCamionRpm: null, tarifaOfrecida: null,
+  });
+  assert(out.kind === 'quote');
+  assertEquals(out.calculo.millasIda, 35);
+});
+
+Deno.test('drayage: si Google Maps coincide con la tabla, manda la fila de la tabla (precio y millas)', () => {
+  const out = resolveDrayageQuote({
+    origenRaw: 'Miami, FL', destinoRaw: 'Lakeland, FL', tamano: '20',
+    millasIdaDeclaradas: 232, millasDelUsuario: false, pagoCamionRpm: null, tarifaOfrecida: null,
+  });
+  assert(out.kind === 'quote');
+  assertEquals(out.calculo.millasIda, 238);
+  assertEquals(out.calculo.fuenteMillas, 'tabla');
+});
+
+Deno.test('oferta: con un total y una tarifa por milla en el mismo mensaje, Trucky pregunta en vez de adivinar', () => {
+  const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
+  assert(/if \(totalEnMensaje && rpmEnMensaje != null\) \{[\s\S]*?¿qué quieres saber\?[\s\S]*?return Response\.json/.test(entry));
 });

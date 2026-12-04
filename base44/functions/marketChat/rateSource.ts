@@ -65,17 +65,17 @@ export function resetRateSourceCache(): void {
 
 export async function ensureRatesFromDb(base44: any, now = Date.now()): Promise<RateLoadResult> {
   if (loadedAt && now - loadedAt < RATE_CACHE_TTL_MS) return { source: 'cache' };
-  // QA 4-dic: se marca antes de leer, así un solo mensaje lee la base y los demás
-  // siguen con las tarifas actuales. Ya no se comparte una promesa entre mensajes:
-  // si el mensaje que la creó terminaba antes, los demás quedaban esperando para
-  // siempre y el chat respondía "I couldn't process that one".
-  loadedAt = now;
+  // QA 4-dic: cada mensaje espera SU PROPIA lectura de las tarifas del Panel Admin.
+  // Antes los mensajes compartían una sola lectura: si el mensaje que la empezó
+  // terminaba primero, los demás quedaban esperando para siempre y el chat respondía
+  // "I couldn't process that one". Así nunca se cotiza con tarifas viejas.
   try {
     const db = base44.asServiceRole.entities;
     const [routes, accessorials, aliases] = await Promise.all([
       readAll(db, 'RateRoute'), readAll(db, 'RateAccessorial'), readAll(db, 'RateAlias'),
     ]);
     const built = buildFromRows({ routes, accessorials, aliases });
+    loadedAt = now; // aunque se rechace, no reintentar en cada mensaje
     if (!built.ok) {
       console.warn(`[rateSource] se mantienen las tarifas actuales: ${built.reason}`);
       return { source: 'json', reason: built.reason };
@@ -84,6 +84,7 @@ export async function ensureRatesFromDb(base44: any, now = Date.now()): Promise<
     setAliases(built.aliases);
     return { source: 'db' };
   } catch (err) {
+    loadedAt = now;
     console.warn('[rateSource] error leyendo tarifas de la base; se mantienen las actuales', err);
     return { source: 'json', reason: 'error-lectura' };
   }

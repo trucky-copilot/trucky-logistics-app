@@ -58,7 +58,7 @@
 // hardcodeado acá — mismo principio que ya regía antes de este SDD.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { millasNoCoinciden, traducirEtiqueta } from './chatSmarts.ts';
+import { traducirEtiqueta, difiereMasDe90 } from './chatSmarts.ts';
 import {
   lookupRoute,
   findClosestRouteByMiles,
@@ -1269,9 +1269,11 @@ export function resolveDrayageQuote(params: {
     // (se tomaba el de OTRA ruta con millas parecidas), así que editar la tarifa en
     // el panel no se reflejaba. Google Maps se usa solo cuando la ciudad NO está (paso 2).
 
-    // QA 4-dic: la tabla mide desde el puerto. Si el viaje real tiene millas muy
-    // distintas (Tampa→Lakeland 35 mi vs. 238 de tabla), esa fila no es este viaje.
-    if (match && hasGoogleMiles && millasNoCoinciden(match.millasIda, millasIdaDeclaradas as number, millasDelUsuario ? { pct: 0.2, minMillas: 5 } : {})) {
+    // QA 4-dic: si las millas de Google Maps difieren más del 90% de las de la fila,
+    // la fila no es este viaje (sale de otro puerto): se usan las de Google Maps y la
+    // tarifa fija de la tabla para esa distancia (paso 2). Las millas que escribe el
+    // usuario no activan esta regla.
+    if (match && hasGoogleMiles && !millasDelUsuario && difiereMasDe90(match.millasIda, millasIdaDeclaradas as number)) {
       match = null;
     }
 
@@ -1654,6 +1656,11 @@ export function resolveGenericQuote(params: {
       }
     }
 
+    // QA 4-dic: misma regla del 90% con las millas de Google Maps (ver drayage).
+    if (tableMatchFlat && !millasDelUsuario && difiereMasDe90(tableMatchFlat.millasIda, millasIda)) {
+      tableMatchFlat = null;
+    }
+
     if (!tableMatchFlat) {
       const refState = resolveReferenceState(destinoRaw || origenRaw);
       const isNeighborFallback = !estadoDirecto && refState.cercano;
@@ -1670,12 +1677,6 @@ export function resolveGenericQuote(params: {
         }
       }
     }
-  }
-
-  // QA 4-dic: si la fila de la tabla trae millas muy distintas a las del viaje, no
-  // describe este viaje (Doral→Hialeah 25 mi del usuario vs. 13 de tabla).
-  if (tableMatchFlat && millasIda != null && millasNoCoinciden(tableMatchFlat.millasIda, millasIda, millasDelUsuario ? { pct: 0.2, minMillas: 5 } : {})) {
-    tableMatchFlat = null;
   }
 
   let ft: FloorTargetResult;
@@ -1788,10 +1789,7 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
     const limSuperior = Math.max(cpm, effectiveTarget);
     // Totales en dólares para esta ruta
     const pisoCpm = Math.round(cpm * q.millasIda);
-    // QA 4-dic: nunca se recomienda menos que el objetivo de mercado de la ruta
-    // (antes decía "objetivo $1,394" y abajo "apunta a $1,149").
-    const totalPropio = Math.round(limSuperior * q.millasIda);
-    const totalObj = Math.max(totalPropio, Math.round(q.objetivo));
+    const totalObj = Math.round(limSuperior * q.millasIda);
 
     const cpmFmt = `$${cpm.toFixed(2)}/mi`;
     const tObjFmt = `$${effectiveTarget.toFixed(2)}/mi`;
@@ -1883,8 +1881,7 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
     lineas.push('');
     lineas.push(`---`);
     lineas.push(L('✅ **Recomendación TruckyAI**', '✅ **TruckyAI Recommendation**'));
-    const recoFmt = totalObj === totalPropio ? tObjFmt : rpmMercadoFmt;
-    lineas.push(L(`Apunta a mínimo **${recoFmt} (${formatUSD(totalObj)} total)** o más para que este flete sea rentable.`, `Aim for at least **${recoFmt} (${formatUSD(totalObj)} total)** or more for this load to be profitable.`));
+    lineas.push(L(`Apunta a mínimo **${tObjFmt} (${formatUSD(totalObj)} total)** o más para que este flete sea rentable.`, `Aim for at least **${tObjFmt} (${formatUSD(totalObj)} total)** or more for this load to be profitable.`));
     lineas.push(L(`Si te ofrecen entre ${cpmFmt} y ${tObjFmt}, **negocia** y confirma si incluye el regreso.`, `If you are offered between ${cpmFmt} and ${tObjFmt}, **negotiate** and confirm whether the backhaul is included.`));
 
     lineas.push(...buildMarginVerdictMarkdown(q.perfilMargen, locale));

@@ -119,15 +119,15 @@ export function nombreDeEstado(codigo: string): string {
 }
 
 /**
- * Cuando la tabla trae millas muy distintas a las del viaje real, la fila de la tabla
- * no describe este viaje (p. ej. "Lakeland" medido desde el puerto de Miami cuando
- * el viaje sale de Tampa). Se usa solo si la diferencia es grande.
+ * QA 4-dic: la fila de una ciudad en la tabla del administrador mide desde el puerto
+ * (Miami / Port Everglades). Si las millas de Google Maps del viaje real difieren más
+ * del 90% de esas millas de Google (Tampa→Lakeland: 35 mi vs. 238 de tabla), la fila
+ * no es este viaje: se usan las millas de Google Maps y, con esa distancia, la tarifa
+ * fija de la tabla. Diferencias normales (Doral→Hialeah 10 vs. 13) no cambian nada.
  */
-export function millasNoCoinciden(millasTabla: number | null | undefined, millasViaje: number | null | undefined, opciones: { pct?: number; minMillas?: number } = {}): boolean {
-  const { pct = 0.4, minMillas = 30 } = opciones;
-  if (!millasTabla || !millasViaje || millasTabla <= 0 || millasViaje <= 0) return false;
-  const dif = Math.abs(millasTabla - millasViaje);
-  return dif > minMillas && dif / millasViaje > pct;
+export function difiereMasDe90(millasTabla: number | null | undefined, millasGoogle: number | null | undefined): boolean {
+  if (!millasTabla || !millasGoogle || millasTabla <= 0 || millasGoogle <= 0) return false;
+  return Math.abs(millasTabla - millasGoogle) / millasGoogle > 0.9;
 }
 
 // Textos de las tablas que están guardados en español y se mostraban tal cual en la
