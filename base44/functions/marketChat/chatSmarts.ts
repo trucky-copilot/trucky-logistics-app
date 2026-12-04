@@ -130,6 +130,81 @@ export function difiereMasDe90(millasTabla: number | null | undefined, millasGoo
   return Math.abs(millasTabla - millasGoogle) / millasGoogle > 0.9;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// TERMINALES Y PUERTOS (QA 4-dic, Backlog): la IA convierte "NS Rossville" o
+// "BNSF Alliance T926" en una ciudad ("Rossville, TN"), y Google Maps medía desde el
+// centro de la ciudad, no desde la terminal. Aquí el CÓDIGO reconoce la terminal en
+// el mensaje del usuario y le pasa a Google Maps su dirección exacta.
+// ─────────────────────────────────────────────────────────────────────────────
+interface Terminal { nombre: RegExp; ciudades: string[]; mapa: string }
+
+const TERMINALES: Terminal[] = [
+  { nombre: /\bns\s*rossville\b|\bnorfolk\s+southern\b[^,.]{0,20}\brossville\b/i, ciudades: ['rossville'], mapa: 'Norfolk Southern - Rossville Intermodal Facility, 2515 Highway 72, Rossville, TN' },
+  { nombre: /\bbnsf\b[^,.]{0,15}\balliance\b|\bt926\b/i, ciudades: ['alliance', 'haslet', 'fort worth'], mapa: 'BNSF Alliance Intermodal Facility, Haslet, TX 76052' },
+  { nombre: /\bbnsf\b[^,.]{0,15}\bel\s+paso\b|\bs390\b/i, ciudades: ['el paso'], mapa: 'BNSF Railway El Paso Intermodal Facility, El Paso, TX' },
+  { nombre: /\bapm\b[^,.]{0,30}\bmobile\b|\bport\s+(of\s+)?mobile\b/i, ciudades: ['mobile'], mapa: 'APM Terminals Mobile, 901 Ezra Trice Blvd, Mobile, AL 36603' },
+  { nombre: /\bport\s+nol\b|\bport\s+(of\s+)?new\s+orleans\b|\bnola\s+port\b/i, ciudades: ['new orleans'], mapa: 'Port of New Orleans, 1350 Port of New Orleans Pl, New Orleans, LA 70130' },
+  { nombre: /\bgarden\s+city\b|\bmega\s+rail\b|\bport\s+(of\s+)?savannah\b|\bsavannah\s+port\b/i, ciudades: ['garden city', 'savannah'], mapa: 'Georgia Ports Authority - Garden City Terminal, Savannah, GA' },
+  { nombre: /\bm669\b|\bport\s+tampa\s+bay\b/i, ciudades: ['tampa'], mapa: 'Port Tampa Bay, 2999 Guy N Verger Blvd, Tampa, FL 33605' },
+];
+
+/** Parte de la ciudad de "Rossville, TN" → "rossville". */
+function ciudadDe(lugar: unknown): string {
+  return typeof lugar === 'string' ? lugar.split(',')[0].toLowerCase().replace(/\b(fit|pet|pev|mia|up|o083|h572|m669|pomtoc|sfct|ns|bnsf)\b/g, '').replace(/\s+/g, ' ').trim() : '';
+}
+
+/**
+ * Dirección que se le pasa a Google Maps para un origen o destino: la de la terminal
+ * si el usuario la nombró en su mensaje y el lugar extraído es su ciudad; si no, el
+ * lugar tal cual (no cambia nada para las ciudades normales).
+ */
+export function lugarParaMapa(lugar: unknown, mensajeUsuario: unknown): string {
+  const texto = typeof lugar === 'string' ? lugar : '';
+  const msg = typeof mensajeUsuario === 'string' ? mensajeUsuario : '';
+  const ciudad = ciudadDe(texto);
+  if (!ciudad) return texto;
+  for (const t of TERMINALES) {
+    if (t.nombre.test(msg) && t.ciudades.some((c) => ciudad === c || ciudad.includes(c))) return t.mapa;
+  }
+  return texto;
+}
+
+// "Port" o "Puerto" a secas = el puerto principal del estado del OTRO punto de la ruta.
+const PUERTO_PRINCIPAL: Record<string, string> = {
+  FL: 'Fort Lauderdale PET, FL', // Port Everglades, como ya funcionaba
+  GA: 'Garden City, GA',         // Savannah
+  AL: 'Mobile, AL',
+  LA: 'New Orleans, LA',
+  SC: 'Charleston, SC',
+  TX: 'Houston, TX',
+};
+
+function estadoDe(lugar: unknown): string | null {
+  if (typeof lugar !== 'string') return null;
+  const m = lugar.match(/,\s*([A-Za-z]{2})\s*$/);
+  return m ? m[1].toUpperCase() : codigoDeEstado(lugar.split(',').pop() || '');
+}
+
+/**
+ * Si el origen o el destino es solo "Port"/"Puerto", devuelve el puerto principal del
+ * estado del otro punto ("Port a Sandersville Georgia" → Garden City, GA). Si no se
+ * sabe el estado, usa el que la IA le puso al puerto. Si no aplica, null.
+ */
+export function puertoSinNombre(lugar: unknown, otroLugar: unknown): string | null {
+  if (typeof lugar !== 'string' || !/^\s*(port|puerto)\s*(,|$)/i.test(lugar)) return null;
+  const estado = estadoDe(otroLugar) || estadoDe(lugar);
+  return estado && PUERTO_PRINCIPAL[estado] ? PUERTO_PRINCIPAL[estado] : null;
+}
+
+/** Garden City / Mobile / New Orleans como puerto → dirección para Google Maps. */
+export const MAPA_PUERTO_PRINCIPAL: Record<string, string> = {
+  'garden city, ga': 'Georgia Ports Authority - Garden City Terminal, Savannah, GA',
+  'mobile, al': 'APM Terminals Mobile, 901 Ezra Trice Blvd, Mobile, AL 36603',
+  'new orleans, la': 'Port of New Orleans, 1350 Port of New Orleans Pl, New Orleans, LA 70130',
+  'charleston, sc': 'Wando Welch Terminal, Mount Pleasant, SC',
+  'houston, tx': 'Barbours Cut Container Terminal, La Porte, TX',
+};
+
 // Textos de las tablas que están guardados en español y se mostraban tal cual en la
 // app en inglés. Se traducen al mostrarlos; los números no se tocan.
 const TRADUCCIONES_EN: Array<[RegExp, string]> = [

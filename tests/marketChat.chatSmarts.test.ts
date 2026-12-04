@@ -145,3 +145,25 @@ Deno.test('oferta: con un total y una tarifa por milla en el mismo mensaje, Truc
   const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
   assert(/if \(totalEnMensaje && rpmEnMensaje != null\) \{[\s\S]*?¿qué quieres saber\?[\s\S]*?return Response\.json/.test(entry));
 });
+
+Deno.test('puertos: "Port" a secas es el puerto principal del estado del otro punto', async () => {
+  const { puertoSinNombre } = await import('../base44/functions/marketChat/chatSmarts.ts');
+  assertEquals(puertoSinNombre('Port, FL', 'Sandersville, GA'), 'Garden City, GA');
+  assertEquals(puertoSinNombre('Port, GA', 'Sandersville, GA'), 'Garden City, GA');
+  assertEquals(puertoSinNombre('Puerto', 'Newton, AL'), 'Mobile, AL');
+  assertEquals(puertoSinNombre('Port', 'Stuart, FL'), 'Fort Lauderdale PET, FL');
+  assertEquals(puertoSinNombre('Port Everglades, FL', 'Stuart, FL'), null); // ya tiene nombre
+  assertEquals(puertoSinNombre('Portland, OR', 'Seattle, WA'), null);
+});
+
+Deno.test('terminales: Google Maps mide desde la terminal que nombró el usuario', async () => {
+  const { lugarParaMapa } = await import('../base44/functions/marketChat/chatSmarts.ts');
+  assert(lugarParaMapa('Rossville, TN', 'NS Rossville a Stuttgart Arkanasas contenedor 20').includes('Rossville Intermodal'));
+  assert(lugarParaMapa('Alliance, TX', 'BNSF - Alliance T926 a Norman Oklahoma contenedor 45').includes('BNSF Alliance'));
+  assert(lugarParaMapa('El Paso, TX', 'BNSF - El Paso S390 a Artesia Nuevo Mexico').includes('El Paso Intermodal'));
+  assert(lugarParaMapa('Mobile, AL', 'APM Terminals - Port Mobile a Newton Alabama').includes('APM Terminals'));
+  assert(lugarParaMapa('New Orleans, LA', 'Port NOL a Rayne Luisiana contenedor 40').includes('Port of New Orleans'));
+  // Ciudades normales no cambian, aunque se llamen igual que una terminal.
+  assertEquals(lugarParaMapa('Mobile, AL', 'atlanta to mobile al dry van'), 'Mobile, AL');
+  assertEquals(lugarParaMapa('Norman, OK', 'BNSF - Alliance T926 a Norman Oklahoma'), 'Norman, OK');
+});

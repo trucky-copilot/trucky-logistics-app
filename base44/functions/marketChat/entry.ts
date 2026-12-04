@@ -74,7 +74,7 @@ import { mergeTemplates } from '../../shared/emailTemplates.ts';
 import { fillSenderFields, missingSenderFields, senderData } from './senderSignature.ts';
 import { esRutaExplicita, pideNacional } from './routeIntent.ts';
 import { unirRespuestas, subPeticionesValidas } from './multiRequest.ts';
-import { normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
+import { lugarParaMapa, puertoSinNombre, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
 import { buscarPlantillaPorNombre, variablesDe, llenarVariables, preguntaPorFaltantes, valorUnicoDelMensaje } from '../../shared/namedTemplates.ts';
 import { findBrokerEmail } from './brokerEmail.ts';
 
@@ -895,8 +895,30 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     if (raw.millas_ida != null && !msgSinComas.includes(raw.millas_ida.toString())) {
       raw.millas_ida = null; // Descarta las millas inventadas por la IA para que entre Google Maps
     }
+    // La IA a veces devuelve 0 cuando no sabe las millas: 0 no es un dato del usuario.
+    if (typeof raw.millas_ida !== 'number' || !(raw.millas_ida > 0)) raw.millas_ida = null;
     // Si quedan millas aquí, las escribió el usuario (las de Google Maps se calculan después).
     const millasDelUsuario = raw.millas_ida != null;
+
+    // QA 4-dic (Backlog): "Port"/"Puerto" a secas = puerto principal del estado del otro
+    // punto. Lo decide el código; antes dependía de la IA ("Port, FL" o "Port, GA").
+    // Solo estos lugares (los que eran "Port" a secas) se miden desde el puerto.
+    const puertosResueltos = new Set<string>();
+    {
+      const o = puertoSinNombre(raw.origen, raw.destino);
+      const d = puertoSinNombre(raw.destino, raw.origen);
+      if (o) { raw.origen = o; puertosResueltos.add(o); }
+      if (d) { raw.destino = d; puertosResueltos.add(d); }
+    }
+    // Google Maps mide desde la terminal que nombró el usuario (NS Rossville, BNSF T926…)
+    // y no desde el centro de la ciudad.
+    const millasGoogle = (origen: unknown, destino: unknown) => {
+      const paraMapa = (l: unknown) => {
+        if (typeof l === 'string' && puertosResueltos.has(l)) return MAPA_PUERTO_PRINCIPAL[l.toLowerCase().trim()] || l;
+        return lugarParaMapa(l, ultimoMsg);
+      };
+      return fetchDrivingMiles(base44, paraMapa(origen), paraMapa(destino));
+    };
 
     // U5 (QA): millas de deadhead (vacías hasta el pickup). Se suman al cálculo
     // para que el RPM sea el real: "40 miles deadhead", "deadhead de 40", "40 millas vacías".
@@ -912,7 +934,7 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     // Si el usuario solo pide millas, omitimos las validaciones de equipo y respondemos de inmediato.
     if (intent === 'ask_miles') {
       if (!raw.millas_ida && raw.origen && raw.destino) {
-        raw.millas_ida = await perf.time('maps.miles', () => fetchDrivingMiles(base44, raw.origen, raw.destino));
+        raw.millas_ida = await perf.time('maps.miles', () => millasGoogle(raw.origen, raw.destino));
       }
       
       const permitidasMiles = new Set<number>();
@@ -1113,7 +1135,7 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     // Va aquí porque necesita que `raw` e `intent` ya estén declarados.
     // Usamos !raw.millas_ida para cubrir null, undefined, y 0 (que a veces el LLM arroja si no sabe).
     if (intent === 'rate_check' && !raw.millas_ida && raw.origen && raw.destino) {
-      raw.millas_ida = await perf.time('maps.miles', () => fetchDrivingMiles(base44, raw.origen, raw.destino));
+      raw.millas_ida = await perf.time('maps.miles', () => millasGoogle(raw.origen, raw.destino));
     }
 
     // reglas-v3-multiestado Fase 7 (criterio 4): validador automático de la
