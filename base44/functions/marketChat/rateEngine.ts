@@ -58,6 +58,7 @@
 // hardcodeado acá — mismo principio que ya regía antes de este SDD.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { millasNoCoinciden, traducirEtiqueta } from './chatSmarts.ts';
 import {
   lookupRoute,
   findClosestRouteByMiles,
@@ -810,7 +811,10 @@ export interface CalculatedQuote {
   estado: Estado | string | null;
   ciudad: string | null;
   millasIda: number;
-  fuenteMillas: 'tabla' | 'usuario';
+  // 'mapa' = millas calculadas con Google Maps (no las escribió el usuario).
+  fuenteMillas: 'tabla' | 'usuario' | 'mapa';
+  // QA 4-dic: "Origen → Destino" para el encabezado de la tarjeta.
+  rutaTexto?: string;
   piso: number | null;
   floorSource: FloorTargetResult['floorSource'];
   objetivo: number;
@@ -1202,8 +1206,9 @@ export function resolveDrayageQuote(params: {
   customAccessorialsText?: string | null;
   dynamicContainerRoutes?: any[];
   stateMarketData?: any[];
+  millasDelUsuario?: boolean;
 }): DrayageOutcome {
-  const { origenRaw, destinoRaw, tamano, millasIdaDeclaradas, pagoCamionRpm, tarifaOfrecida, tarifaOfrecidaRpm, accessorialTriggers, costoPorMillaPropio, tarifaObjetivaPropia, tarifaBreakEvenPropia, rawPrompt, customAccessorialsText, dynamicContainerRoutes, stateMarketData } = params;
+  const { origenRaw, destinoRaw, tamano, millasIdaDeclaradas, pagoCamionRpm, tarifaOfrecida, tarifaOfrecidaRpm, accessorialTriggers, costoPorMillaPropio, tarifaObjetivaPropia, tarifaBreakEvenPropia, rawPrompt, customAccessorialsText, dynamicContainerRoutes, stateMarketData, millasDelUsuario = false } = params;
   const equipmentLabel = tamano === '20' ? "Drayage/Container 20'"
     : tamano === '40' ? "Drayage/Container 40'"
       : tamano === '45' ? "Drayage/Container 45'"
@@ -1263,6 +1268,12 @@ export function resolveDrayageQuote(params: {
     // reemplazaban a las de la tabla y, si diferían más de 10 mi, también el precio
     // (se tomaba el de OTRA ruta con millas parecidas), así que editar la tarifa en
     // el panel no se reflejaba. Google Maps se usa solo cuando la ciudad NO está (paso 2).
+
+    // QA 4-dic: la tabla mide desde el puerto. Si el viaje real tiene millas muy
+    // distintas (Tampa→Lakeland 35 mi vs. 238 de tabla), esa fila no es este viaje.
+    if (match && hasGoogleMiles && millasNoCoinciden(match.millasIda, millasIdaDeclaradas as number, millasDelUsuario ? { pct: 0.2, minMillas: 5 } : {})) {
+      match = null;
+    }
 
     // 2. Si la ciudad no está en la tabla, buscar la ruta más cercana por millas dentro de la tabla (hasta limiteMillasTabla).
     if (!match && hasGoogleMiles && (millasIdaDeclaradas as number) <= limiteMillasTabla) {
@@ -1446,7 +1457,7 @@ export function resolveDrayageQuote(params: {
       estado: estadoResuelto,
       ciudad: ciudadResuelta && mercadoResuelto && !ciudadResuelta.includes(mercadoResuelto) ? `${ciudadResuelta} ${mercadoResuelto}` : ciudadResuelta,
       millasIda,
-      fuenteMillas: 'usuario',
+      fuenteMillas: millasDelUsuario ? 'usuario' : 'mapa',
       piso: ft.floor,
       floorSource: ft.floorSource,
       objetivo: ft.target,
@@ -1499,8 +1510,10 @@ export function resolveGenericQuote(params: {
   // Datos de mercado por estado extraídos por IA (Admin panel)
   stateMarketData?: any[];
   customAccessorialsText?: string | null;
+  // QA 4-dic: true si las millas las escribió el usuario (no Google Maps).
+  millasDelUsuario?: boolean;
 }): GenericQuoteOutcome {
-  const { origenRaw, destinoRaw, accessorialTriggers, equipment, millasIdaDeclaradas, pagoCamionRpm, tarifaOfrecida, tarifaOfrecidaRpm, costoPorMillaPropio, tarifaObjetivaPropia, tarifaBreakEvenPropia, stateMarketData = [], customAccessorialsText } = params;
+  const { origenRaw, destinoRaw, accessorialTriggers, equipment, millasIdaDeclaradas, pagoCamionRpm, tarifaOfrecida, tarifaOfrecidaRpm, costoPorMillaPropio, tarifaObjetivaPropia, tarifaBreakEvenPropia, stateMarketData = [], customAccessorialsText, millasDelUsuario = false } = params;
 
   const millasIda = typeof millasIdaDeclaradas === 'number' && isFinite(millasIdaDeclaradas) && millasIdaDeclaradas > 0
     ? millasIdaDeclaradas
@@ -1659,6 +1672,12 @@ export function resolveGenericQuote(params: {
     }
   }
 
+  // QA 4-dic: si la fila de la tabla trae millas muy distintas a las del viaje, no
+  // describe este viaje (Doral→Hialeah 25 mi del usuario vs. 13 de tabla).
+  if (tableMatchFlat && millasIda != null && millasNoCoinciden(tableMatchFlat.millasIda, millasIda, millasDelUsuario ? { pct: 0.2, minMillas: 5 } : {})) {
+    tableMatchFlat = null;
+  }
+
   let ft: FloorTargetResult;
   let tramoCorto: ReturnType<typeof resolveShortHaulTier> = null;
 
@@ -1700,7 +1719,7 @@ export function resolveGenericQuote(params: {
       estado: estadoConsultado,
       ciudad: destPrompt.status === 'ok' ? destPrompt.ciudad : (fromPrompt.status === 'ok' ? fromPrompt.ciudad : null),
       millasIda: tableMatchFlat ? tableMatchFlat.millasIda : millasIda,
-      fuenteMillas: tableMatchFlat ? 'tabla' : 'usuario',
+      fuenteMillas: tableMatchFlat ? 'tabla' : (millasDelUsuario ? 'usuario' : 'mapa'),
       piso: ft.floor,
       floorSource: ft.floorSource,
       objetivo: ft.target,
@@ -1739,11 +1758,15 @@ export function buildAskMilesMarkdown(ciudadConocida: string | null, locale: Loc
 
 export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'): string {
   const m = MESSAGES[locale].rateCheck;
-  const rutaLabel = q.ciudad
-    ? `${q.ciudad}${q.estado ? `, ${q.estado}` : ''}`
-    : m.fallbackRuta;
+  // QA 4-dic: el encabezado dice "Origen → Destino" cuando se conocen los dos.
+  const rutaLabel = q.rutaTexto
+    ? q.rutaTexto
+    : q.ciudad
+      ? `${q.ciudad}${q.estado ? `, ${q.estado}` : ''}`
+      : m.fallbackRuta;
+  // Solo se marca "dato del usuario" cuando el usuario escribió las millas.
   const millasTag = `~${q.millasIda}${m.milesIdaSuffix}${q.fuenteMillas === 'usuario' ? m.userDataTag : ''}`;
-  const equipLabel = q.equipmentLabel;
+  const equipLabel = traducirEtiqueta(q.equipmentLabel, locale);
 
   // ── SEMÁFORO ──────────────────────────────────────────────────────────────
   // Si el usuario tiene CostConfig configurado, mostramos tres zonas de precio
@@ -1765,7 +1788,10 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
     const limSuperior = Math.max(cpm, effectiveTarget);
     // Totales en dólares para esta ruta
     const pisoCpm = Math.round(cpm * q.millasIda);
-    const totalObj = Math.round(limSuperior * q.millasIda);
+    // QA 4-dic: nunca se recomienda menos que el objetivo de mercado de la ruta
+    // (antes decía "objetivo $1,394" y abajo "apunta a $1,149").
+    const totalPropio = Math.round(limSuperior * q.millasIda);
+    const totalObj = Math.max(totalPropio, Math.round(q.objetivo));
 
     const cpmFmt = `$${cpm.toFixed(2)}/mi`;
     const tObjFmt = `$${effectiveTarget.toFixed(2)}/mi`;
@@ -1804,12 +1830,13 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
     // Detalles de la ruta
     lineas.push(`---`);
     lineas.push(L('📌 **Detalles de la ruta**', '📌 **Route details**'));
-    lineas.push(L(`- De: ${rutaLabel} · Distancia: ${millasTag}`, `- From: ${rutaLabel} · Distance: ${millasTag}`));
+    lineas.push(L(`- Ruta: ${rutaLabel} · Distancia: ${millasTag}`, `- Route: ${rutaLabel} · Distance: ${millasTag}`));
     const rpmMercado = q.precioIncluyeRegreso
       ? (q.objetivo / (q.millasIda * 2))
       : (q.objetivo / q.millasIda);
     const rpmMercadoFmt = `$${rpmMercado.toFixed(2)}/mi`;
-    const rateDetalleFmt = (q.targetSource === 'tabla' || q.fuenteMillas === 'tabla') ? rpmMercadoFmt : tObjFmt;
+    // El total de mercado se muestra con SU tarifa por milla (antes salía con la meta propia).
+    const rateDetalleFmt = rpmMercadoFmt;
     lineas.push(L(`- Objetivo de mercado: ${formatUSD(q.objetivo)} total (${rateDetalleFmt})`, `- Market target: ${formatUSD(q.objetivo)} total (${rateDetalleFmt})`));
 
     // Accesoriales
@@ -1819,7 +1846,7 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
       lineas.push(q.accesoriales.heredado ? render(m.accesorialesHeredados, estadoAcc) : render(m.accesorialesPropios, estadoAcc));
       for (const a of q.accesoriales.items) {
         const customFlag = a.isCustom ? (locale === 'en' ? ' *(Custom)*' : ' *(Personalizado)*') : '';
-        lineas.push(render(m.accesorialItemLine, a.concepto + customFlag, a.monto));
+        lineas.push(render(m.accesorialItemLine, a.concepto + customFlag, traducirEtiqueta(a.monto, locale)));
         const match = a.monto.match(/\$(\d+(\.\d+)?)/);
         if (match) {
           totalAccesoriales += parseFloat(match[1]);
@@ -1845,13 +1872,19 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
     if (q.tarifaOfrecida != null) {
       const verdict = computeVerdict(q.tarifaOfrecida, q.piso, q.objetivo, locale);
       lineas.push(render(m.ofertaVerdictLine, verdict.emoji, formatUSD(q.tarifaOfrecida), verdict.label));
+      // QA 4-dic: la oferta también por milla, para revisar la cuenta de un vistazo.
+      if (q.millasIda > 0) {
+        const rpmOferta = (q.tarifaOfrecida / q.millasIda).toFixed(2);
+        lineas.push(L(`   = $${rpmOferta}/mi en ${q.millasIda} mi`, `   = $${rpmOferta}/mi over ${q.millasIda} mi`));
+      }
     }
 
     // Recomendación final
     lineas.push('');
     lineas.push(`---`);
     lineas.push(L('✅ **Recomendación TruckyAI**', '✅ **TruckyAI Recommendation**'));
-    lineas.push(L(`Apunta a mínimo **${tObjFmt} (${formatUSD(totalObj)} total)** o más para que este flete sea rentable.`, `Aim for at least **${tObjFmt} (${formatUSD(totalObj)} total)** or more for this load to be profitable.`));
+    const recoFmt = totalObj === totalPropio ? tObjFmt : rpmMercadoFmt;
+    lineas.push(L(`Apunta a mínimo **${recoFmt} (${formatUSD(totalObj)} total)** o más para que este flete sea rentable.`, `Aim for at least **${recoFmt} (${formatUSD(totalObj)} total)** or more for this load to be profitable.`));
     lineas.push(L(`Si te ofrecen entre ${cpmFmt} y ${tObjFmt}, **negocia** y confirma si incluye el regreso.`, `If you are offered between ${cpmFmt} and ${tObjFmt}, **negotiate** and confirm whether the backhaul is included.`));
 
     lineas.push(...buildMarginVerdictMarkdown(q.perfilMargen, locale));
@@ -1876,7 +1909,7 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
         : m.floorSinDato;
 
   const lineas = [
-    render(m.headerLine, rutaLabel, millasTag, q.equipmentLabel),
+    render(m.headerLine, rutaLabel, millasTag, equipLabel),
     targetLine,
     floorLine,
   ];
@@ -1900,8 +1933,8 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
     const estadoAcc = q.accesoriales.estado ? nombreEstado(q.accesoriales.estado) : m.estadoGenericoFallback;
     lineas.push(q.accesoriales.heredado ? render(m.accesorialesHeredados, estadoAcc) : render(m.accesorialesPropios, estadoAcc));
     for (const a of q.accesoriales.items) {
-      const customFlag = a.isCustom ? " *(Personalizado)*" : "";
-      lineas.push(render(m.accesorialItemLine, a.concepto + customFlag, a.monto));
+      const customFlag = a.isCustom ? (locale === 'en' ? ' *(Custom)*' : ' *(Personalizado)*') : '';
+      lineas.push(render(m.accesorialItemLine, a.concepto + customFlag, traducirEtiqueta(a.monto, locale)));
       const match = a.monto.match(/\$?\s*(\d+(\.\d+)?)/);
       if (match) {
         totalAccesorialesClassic += parseFloat(match[1]);
@@ -2029,7 +2062,7 @@ export const EXTRACTION_SCHEMA = {
       enum: ['20', '40', '45', '20_heavy', 'unknown'],
     },
     tarifa_ofrecida: { type: 'number', description: "La tarifa total ofrecida por el broker. Si el usuario hace una pregunta de seguimiento (ej. 'cómo quedaría con pre-pull' o 'con esta tarjeta'), DEBES heredar la tarifa ofrecida del historial si existía. IMPORTANTE: Si el usuario usa la palabra 'semáforo' (ej. 'muéstrame el semáforo con hazmat'), DEBES devolver null para descartar la tarifa, ya que quiere ver los 3 escenarios generales." },
-    pago_camion: { type: 'number', description: "El pago por milla al camión (RPM). Si el usuario hace una pregunta de seguimiento sobre la misma cotización, hereda este valor del historial. null si pertenece a un contexto nuevo." },
+    pago_camion: { type: 'number', description: "El pago por milla que el dispatcher dice que ÉL le paga al camión/conductor, solo si lo dice en este mensaje. Lo que paga el broker por la carga nunca es pago_camion. null si no." },
     accessorial_triggers: {
       type: 'array',
       items: { type: 'string' },
@@ -2042,6 +2075,19 @@ export const EXTRACTION_SCHEMA = {
     respuesta_general: { type: 'string', description: "Tu respuesta general. Si el intent es draft_email, no redactes el correo aquí, simplemente pon un mensaje genérico de 'Redactando correo...' porque se hará en un segundo paso." },
     broker_name: { type: 'string', description: "El nombre del broker mencionado en el chat (ej. 'CH Robinson', 'TQL'). null si no se menciona." },
     driver_name: { type: 'string', description: "El nombre del conductor mencionado en el chat. null si no se menciona." },
+    pasos_calculo: {
+      type: 'array',
+      description: "QA 4-dic: si en respuesta_general haces una cuenta, cada operación en orden (a op b = resultado). Usa solo números del usuario, de su calculadora, de la conversación o resultados de pasos anteriores. Minutos a horas: divide entre 60. Arreglo vacío si no hay cuentas.",
+      items: {
+        type: 'object',
+        properties: {
+          a: { type: 'number' },
+          op: { type: 'string', enum: ['+', '-', '*', '/'] },
+          b: { type: 'number' },
+          resultado: { type: 'number' },
+        },
+      },
+    },
     sub_peticiones: {
       type: 'array',
       items: { type: 'string' },

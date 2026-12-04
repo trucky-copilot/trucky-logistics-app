@@ -73,6 +73,7 @@ import { mergeTemplates } from '../../shared/emailTemplates.ts';
 import { fillSenderFields, missingSenderFields, senderData } from './senderSignature.ts';
 import { esRutaExplicita, pideNacional } from './routeIntent.ts';
 import { unirRespuestas, subPeticionesValidas } from './multiRequest.ts';
+import { normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
 import { buscarPlantillaPorNombre, variablesDe, llenarVariables, preguntaPorFaltantes, valorUnicoDelMensaje } from '../../shared/namedTemplates.ts';
 import { findBrokerEmail } from './brokerEmail.ts';
 
@@ -154,7 +155,8 @@ ${conversationHistory}
 Analiza el ÚLTIMO mensaje del Dispatcher dentro del contexto de la conversación y extrae los datos según el schema. Reglas:
 - intent="ask_miles" si el dispatcher explícitamente pide SOLO la distancia o las millas de una ruta (ej. "solo dame las millas", "cuantas millas hay", "millas de x a y"). Si pide esto, NO asumas "rate_check".
 - intent="rate_check" si el dispatcher menciona una ruta, un origen/destino, o pide una cotización explícita o implícitamente (ej. "miami a orlando", "tampa dry van"). Si menciona ciudades o estados para cotizar o pedir tarifas, usa rate_check y extrae el primer lugar en origen y el segundo en destino aunque no haya un conector entre ellos (el sistema decide si es una ruta o son lugares sueltos). También asume "rate_check" OBLIGATORIAMENTE si el mensaje modifica o pregunta sobre cómo quedaría una cotización previa (ej. "¿y si le sumo hazmat?", "¿cómo quedaría con pre pull?"). INCLUSO si el usuario pregunta por un PROMEDIO nacional (ej. "rate nacional", "national rate", "tarifa nacional", "promedio nacional") o general de un estado/ciudad sin especificar destino (ej. "tarifa nacional dryvan", "promedio en florida", "tampa dry van rate", "wisconsin rate dryvan", "rate promedio de dryvan en NY"), DEBES usar intent="rate_check", extraer el estado o ciudad en el origen, dejando el destino vacío, y heredar preferentemente el equipo usado en consultas previas de tarifas promedio (no de cotizaciones de rutas intermedias) si no lo menciona en este mensaje.
-- intent="draft_email" si el dispatcher pide explícitamente redactar, crear, escribir o responder un correo electrónico, email, plantilla o mensaje para un broker/shipper (ej. "hazme un correo", "redacta un email", "necesito que escribas un correo", "ahora para pedir información un correo", "qué correo le mando"). ¡Usa esto siempre que el usuario mencione la palabra correo, email o plantilla!
+- intent="draft_email" si el dispatcher pide explícitamente redactar, crear, escribir o responder un correo electrónico, email, plantilla o mensaje escrito para un broker/shipper (ej. "hazme un correo", "redacta un email", "reply to this broker", "qué correo le mando"). ¡Usa esto siempre que el usuario mencione la palabra correo, email o plantilla! EXCEPCIÓN: un guion o libreto para una LLAMADA telefónica ("script for a phone call", "qué le digo por teléfono") NO es correo: usa intent="general" y escribe el guion en respuesta_general.
+- CUENTAS: si el dispatcher pide una cuenta con números que él mismo da (RPM real, costo de combustible, ganancia, promedio de varias cargas, tarifa mínima para una meta, comparar dos cargas, peso total, horas, cuánto cobrar de detention con su tarifa por hora) y NO necesita el precio de mercado de una ruta, usa intent="general" y en respuesta_general HAZ LA CUENTA mostrando la operación (ej. "$1,800 ÷ 740 mi = $2.43/mi") y compárala con su CPM y su tarifa objetivo de la calculadora. No pidas el equipo ni datos que no cambian la cuenta. "1k" = 1000, "3k" = 3000, "44k lbs" = 44,000 lbs. Lista cada operación que hagas en pasos_calculo (a, op, b, resultado) para que el sistema la verifique; si un paso no cuadra, esa cifra no se muestra. Usa rate_check solo si además pide compararla con el mercado de una ruta.
 - intent="off_topic" solo si el mensaje NO tiene relación con freight, dispatch u operación de carriers — por ejemplo: programación, clima, deportes, recetas, política, traducción, chistes, o aritmética sin referencia a freight, consejos personales, u otras industrias.
 - intent="general" en cualquier otro caso. ¡NUNCA repitas mensajes de error del historial como "Necesito más datos..."! Tu respuesta_general debe responder a la pregunta, no simular un error del sistema.
 - Ante la duda usa "general". Nunca uses "off_topic" si el mensaje menciona algún término de la KB.
@@ -166,14 +168,18 @@ Analiza el ÚLTIMO mensaje del Dispatcher dentro del contexto de la conversació
 - equipo="drayage": asúmelo SOLO si el dispatcher menciona explícitamente "drayage", "contenedor", "chasis" o tamaños como "20", "40", "45". ¡REGLA CRÍTICA: NUNCA asumas drayage solo por leer la palabra "puerto", "port", "terminal" o el nombre de una terminal (ej. Garden City, NS)! Si el usuario no menciona el equipo explícitamente, devuelve obligatoriamente "unknown" a menos que haya una REGLA ESTRICTA al final del prompt.
 - equipo, distinción reefer vs. contenedor: "reefer" es trailer (RPM); un contenedor refrigerado de puerto es "drayage", nunca "reefer".
 - tamano: uno de 20, 40, 45, 20_heavy — SOLO si el dispatcher menciona el tamaño (ej. "20 pies", "45", "mia 40") o si hereda de la cotización anterior; de lo contrario usa "unknown".
-- tarifa_ofrecida: el monto en dólares que el broker/shipper ofrece. ¡SOLO extráelo si el usuario menciona explícitamente un monto ofrecido en ESTE mensaje! NO heredes tarifas de cotizaciones anteriores a menos que el usuario pregunte explícitamente por ellas (ej. "¿y con la tarifa que te dije?"). Ante la duda o si es una cotización nueva, pon null.
-- pago_camion: el RPM (dólares por milla) que el dispatcher dice que le paga al camión, SOLO si lo menciona explícitamente en este mensaje; null si no.
+- tarifa_ofrecida: el monto TOTAL en dólares que el broker/shipper ofrece o paga por la carga, aunque lo diga con otras palabras ("got miami to atl 1650", "paying 2200", "they offer 3k", "1800 firm", "275 for the run"). "3k" = 3000. ¡SOLO extráelo si el usuario menciona explícitamente un monto en ESTE mensaje! NO heredes tarifas de cotizaciones anteriores a menos que el usuario pregunte explícitamente por ellas (ej. "¿y con la tarifa que te dije?"). Ante la duda o si es una cotización nueva, pon null.
+- pago_camion: el RPM (dólares por milla) que el dispatcher dice que ÉL le paga al camión/conductor/carrier, SOLO si lo dice explícitamente en este mensaje ("I pay my driver 2.10/mi"). Lo que paga el broker por la carga ("they paying 275") NUNCA es pago_camion; null si no.
 - broker_name: el nombre de la compañía broker. ¡SOLO extráelo si el usuario menciona explícitamente al broker en ESTE mensaje! NO lo heredes de mensajes anteriores. Ante la duda, devuelve "unknown".
 - driver_name: el nombre del conductor o chofer. ¡SOLO extráelo si el usuario lo menciona explícitamente en ESTE mensaje! NO lo heredes de mensajes anteriores. Ante la duda, devuelve "unknown".
 - accessorial_triggers: lista de cargos accesoriales que el dispatcher menciona o cuyo gatillo describe (p. ej. "hazmat", "pre-pull", "detention", "chassis", "extra stop", "extra top"). ¡ATENCIÓN CON REEFER!: Si el usuario dice "reefer" o "refeer" para cotizar o pedir una ruta (ej. "miami a tampa reefer", "ruta con reefer"), es el EQUIPO del camión, NUNCA un cargo accesorial (NO lo pongas en accessorial_triggers). Pon "reefer" en accessorial_triggers ÚNICAMENTE si el usuario pregunta explícitamente cuánto se cobra o cómo quedaría con el recargo o ADICIONAL de reefer en el semáforo (ej. "¿cuánto quedaría con el reefer?", "súmale el reefer", "cuánto vale el reefer"). Arreglo vacío si no hay ninguno.
 - accessorial_query_mode: "price_only" SOLO cuando el usuario pregunta de forma puntual y exclusiva el precio o valor del cargo accesorial (ej: "¿cuánto vale detention?", "cuál es el valor de detention", "how much is detention?"). Si el usuario hace preguntas más amplias, conceptuales o compuestas (ej: "¿qué es detention y cuánto cobro?", "What is detention and how much do I charge?", "cómo funciona y cuánto cuesta", o si hace más de una pregunta), DEBES clasificar intent="general", accessorial_query_mode="none", y responder a TODO de manera completa y natural en respuesta_general.
 - sub_peticiones: si el ÚLTIMO mensaje pide DOS o MÁS cosas independientes (ej. "cotízame Miami a Tampa en dry van y dime qué es detention", "dame el promedio de reefer en Texas y hazme un correo para TQL"), devuelve cada petición reescrita como un mensaje completo e independiente, en el orden en que las pidió (máximo 3). Si pide una sola cosa, o varios lugares para la MISMA consulta de tarifas (ej. "promedio en Florida y Arizona"), devuelve un arreglo vacío.
 - TONO (aplica a respuesta_general): conversa como una persona del equipo de dispatch, cercana y directa; retoma lo que ya se habló en la conversación; si el pedido admite varias lecturas, responde lo que sí puedes y pregunta lo que falta en una frase natural; cuando ayude, ofrece el siguiente paso (ej. armar el correo para el broker). Nunca inventes cifras para sonar más natural.
+- RESPONDE LO QUE SE PREGUNTA: contesta exactamente el tema del mensaje. Si pregunta por per diem, habla de per diem (no de detention); si pregunta por lumper, habla de lumper. No agregues tarifas de otros cargos que no pidió. Si no tienes el dato exacto, dilo y explica cómo conseguirlo.
+- BREVEDAD: si el dispatcher pide algo corto ("yes or no", "short", "en una línea", "too long") sobre lo que ya se habló, usa intent="general" y responde en 1 o 2 líneas con la conclusión de la respuesta anterior (sí / no / negocia y a cuánto), sin repetir la tarjeta.
+- SEGURIDAD Y FRAUDE: ante dudas de fraude o verificación, prioriza proteger al dispatcher. Son señales de alerta que debes advertir con claridad: pedir documentos o el carrier packet a un correo gratuito (Gmail, Yahoo, Outlook) en vez del dominio de la empresa; cambios de dirección de recogida o entrega por texto o llamada sin un rate confirmation actualizado; MC nuevo o que no coincide con el nombre; pedir pago o depósito por adelantado; presión de tiempo extrema. Recomienda verificar en FMCSA (SAFER) y llamar al número oficial del broker, no al que viene en el mensaje. Nunca digas que algo de esto "es común" o "normal".
+- REGLAS DE OPERACIÓN: en horas de servicio considera tanto las 11 horas de manejo como la ventana de 14 horas en servicio (cargar y descargar consume la ventana de 14, no las 11 de manejo). Ante una penalidad por llegar tarde, recomienda avisar al broker de inmediato con el ETA nuevo y pedir que se registre el aviso; no recomiendes ignorar el contrato. Si un rate con no menciona detention, recomienda pedir por escrito los términos de detention (horas libres y tarifa por hora) antes de firmar.
 - respuesta_general: SOLO para intent="general" — tu respuesta directa y completa a la pregunta del dispatcher, en máximo 5 líneas, ${MESSAGES[locale].extraction.languageDirective}, sin inventar cifras de tarifas o millas que no estén en el contexto. REGLA ESTRICTA DE VOCABULARIO: NUNCA menciones palabras como "records", "files", "archivos", "registros", "database" ni "base de datos" (ni frases como "in my records" o "en mis archivos"). Si una ciudad o ubicación no existe o no se puede calcular la distancia, simplemente indica que no se pudo encontrar la ubicación o calcular la ruta e invita a verificar el nombre o proveer un ZIP code. REGLA DE COSTO POR MILLA (CPM): Si el usuario pregunta por su "costo por milla", "el costo por milla", "CPM", "cost per mile" o costos de operación (ej. "¿cuál es el costo por milla?"), responde tomando DIRECTAMENTE el valor configurado en su calculadora. NUNCA listes las tarifas o RPM de mercado de los 7 equipos si pregunta por costo por milla; responde puntual y exclusivamente a lo que pregunta sin añadir datos no solicitados.`;
 }
 
@@ -737,13 +743,16 @@ async function handleMarketChat(req: Request, perf: PerfTracker, capture:(r:Chat
       }));
     }
 
+    // QA 4-dic: el detention del chat sale de la misma tabla que la tarjeta de cargos
+    // (antes el chat decía $75/hr y la tarjeta $56/hr).
+    const detentionTabla = detentionDeTabla(loadAccessorials('FL'));
     let systemContext = MESSAGES[locale].baseContext({
       freightKbVersion: FREIGHT_KB_VERSION,
       equipmentLines: EQUIPMENT_LINES,
       routeCountFl: getRouteCounts().fl,
       routeCountTx: getRouteCounts().tx,
       accessorialsLine: buildAccessorialsLine(locale),
-      detentionStandard: DETENTION.standard,
+      detentionStandard: detentionTabla ?? DETENTION.standard,
       detentionFreeHours: DETENTION.free_hours,
       detentionMin: DETENTION.min,
       detentionMax: DETENTION.max,
@@ -856,10 +865,16 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     // --- Validación determinista de presencia ---
     // Si la IA extrajo un número que no está en el mensaje del usuario (o en el historial reciente para heredados), lo descartamos.
     const ultimoMsg = ultimoMensajeDelDispatcher(cappedMessages);
-    const msgSinComas = ultimoMsg.replace(/,/g, '');
-    const historialCompletoSinComas = cappedMessages.map(m => m.content).join(' ').replace(/,/g, '');
+    // QA 4-dic: "1k", "3k", "44k" se leen como 1000, 3000, 44000 (antes se descartaban).
+    const msgSinComas = normalizarNumerosK(ultimoMsg).replace(/,/g, '');
+    const historialCompletoSinComas = normalizarNumerosK(cappedMessages.map(m => m.content).join(' ')).replace(/,/g, '');
 
     if (raw.pago_camion != null && !historialCompletoSinComas.includes(raw.pago_camion.toString())) {
+      raw.pago_camion = null;
+    }
+    // QA 4-dic: el pago al camión solo vale si el usuario dice que ÉL le paga al
+    // camión/conductor en este mensaje. Lo que paga el broker no es pago al camión.
+    if (raw.pago_camion != null && !mencionaPagoAlCamion(ultimoMsg)) {
       raw.pago_camion = null;
     }
     // Solo preservar la tarifa ofrecida si el usuario la MENCIONÓ EXPLÍCITAMENTE en este ÚLTIMO mensaje.
@@ -879,11 +894,13 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     if (raw.millas_ida != null && !msgSinComas.includes(raw.millas_ida.toString())) {
       raw.millas_ida = null; // Descarta las millas inventadas por la IA para que entre Google Maps
     }
+    // Si quedan millas aquí, las escribió el usuario (las de Google Maps se calculan después).
+    const millasDelUsuario = raw.millas_ida != null;
 
     // U5 (QA): millas de deadhead (vacías hasta el pickup). Se suman al cálculo
     // para que el RPM sea el real: "40 miles deadhead", "deadhead de 40", "40 millas vacías".
     const dhMatch =
-      String(msgSinComas || '').match(/(?:deadhead|dead\s*head|millas\s*vac[ií]as|empty\s*miles)\s*(?:of|de|:|=)?\s*(\d{1,4})/i) ||
+      String(msgSinComas || '').match(/(?:deadhead|dead\s*head|\bdh\b|millas\s*vac[ií]as|empty\s*miles)\s*(?:of|de|:|=)?\s*(\d{1,4})/i) ||
       String(msgSinComas || '').match(/(?<![$\d.])(\d{1,4})\s*(?:mi|mi\.|miles|millas)?\s*(?:of\s*|de\s*)?(?:deadhead|dead\s*head|dh\b|vac[ií]as|en\s*vac[ií]o|empty\s*miles)/i);
     const millasDeadhead = dhMatch ? Number(dhMatch[1]) : 0;
     // Si la IA tomó el número del deadhead como millas cargadas, se descarta.
@@ -949,15 +966,19 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     }
 
     // Si hay accesoriales identificados y no es una cotización de ruta:
-    if (triggers.length > 0 && !raw.origen && !raw.destino && intent !== 'rate_check') {
-      if (esConceptual) {
-        // El usuario hizo una pregunta de definición o compuesta (ej: "¿Qué es detention y cuánto cobro?")
-        // -> Debe responder de manera general en texto respondiendo a todo.
+    // QA 4-dic: la tarjeta de "solo precio" es para "¿cuánto es el detention?". Si el
+    // usuario trae sus números (50/hr, 5h20m) o pregunta otra cosa del cargo, responde
+    // la IA con la cuenta o la explicación. Nunca reemplaza un correo.
+    const traeNumerosPropios = extractNumericTokens(normalizarNumerosK(ultimoMsg)).length > 0;
+    if (triggers.length > 0 && !raw.origen && !raw.destino && intent !== 'rate_check' && intent !== 'draft_email') {
+      const tieneRespuestaIA = typeof raw.respuesta_general === 'string' && raw.respuesta_general.trim().length > 0;
+      const soloPidePrecio = (esPreguntaPrecio || raw.accessorial_query_mode === 'price_only') && !traeNumerosPropios && !esConceptual;
+      if (!soloPidePrecio && (tieneRespuestaIA || esConceptual)) {
+        // Explicación, pregunta compuesta o cuenta con sus números → responde la IA.
         intent = 'general';
         raw.accessorial_query_mode = 'none';
-      } else if (esPreguntaPrecio || raw.accessorial_query_mode === 'price_only' || triggers.length > 0) {
-        // El usuario pregunta puntualmente el valor, cuánto cobrar, o nombra el accesorial a secas
-        // -> Debe mostrar la plantilla limpia.
+      } else {
+        // Pregunta puntual por el valor (o nombra el cargo a secas) → tarjeta del cargo.
         raw.accessorial_query_mode = 'price_only';
       }
     }
@@ -999,13 +1020,7 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
           const customFlag = a.isCustom 
             ? (locale === 'en' ? " *(Custom)*" : " *(Personalizado)*") 
             : "";
-          let montoTexto = a.monto;
-          if (locale === 'en') {
-            montoTexto = montoTexto
-              .replace(/·\s*por hora/gi, '· per hour')
-              .replace(/·\s*por contenedor/gi, '· per container')
-              .replace(/·\s*por d[ií]a/gi, '· per day');
-          }
+          const montoTexto = traducirEtiqueta(a.monto, locale);
           lineas.push(`- ${a.concepto}${customFlag}: **${montoTexto}**`);
         }
       } else {
@@ -1040,6 +1055,17 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     ) {
       lugaresSueltos = [String(raw.origen), String(raw.destino)];
       incluirNacional = pideNacional(ultimoMsg);
+      raw.destino = null;
+      raw.millas_ida = null;
+    }
+
+    // QA 4-dic: "fl to tx" (dos estados, sin ciudades) no es una ruta medible: se dan
+    // las referencias de cada estado y el promedio nacional, sin inventar una ciudad.
+    const estadosRuta = intent === 'rate_check' && !lugaresSueltos && !traeMillasEscritas ? rutaEntreEstados(ultimoMsg) : null;
+    if (estadosRuta) {
+      lugaresSueltos = estadosRuta.map((c) => `${nombreDeEstado(c)}, ${c}`);
+      incluirNacional = true;
+      raw.origen = lugaresSueltos[0];
       raw.destino = null;
       raw.millas_ida = null;
     }
@@ -1098,13 +1124,28 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
       // Los números tipeados por el usuario en el turno actual o mensajes recientes siempre están autorizados.
       for (const m of cappedMessages) {
         if (m.role === 'user' && m.content) {
-          const userNumbers = extractNumericTokens(m.content);
+          const userNumbers = extractNumericTokens(normalizarNumerosK(m.content));
           for (const n of userNumbers) permitidas.add(n);
         }
       }
       
       const chequeo = assertNoInventedFigures(texto, permitidas);
       return chequeo.ok ? texto : buildBoundaryFallbackMarkdown(locale);
+    };
+
+    // QA 4-dic: las cuentas que la IA hace con los números del usuario (RPM real,
+    // combustible, ganancia, promedios, horas) se verifican paso a paso; solo los
+    // resultados correctos quedan autorizados. El bloqueo de cifras inventadas sigue firme.
+    const numerosDelUsuario = cappedMessages.filter((m: any) => m.role === 'user').flatMap((m: any) => extractNumericTokens(normalizarNumerosK(m.content || '')));
+    const datosPropios = (costConfigValuesShown || []).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+    // Cifras de las cotizaciones ya mostradas en esta conversación (para "¿entonces sí o no?").
+    const cifrasDelHistorial = (): number[] => {
+      const out: number[] = [];
+      for (const m of cappedMessages) {
+        if (m.role === 'assistant' && m.content) out.push(...extractNumericTokens(m.content));
+        if (m.structuredData?.calculo) out.push(...extractNumericTokens(JSON.stringify(m.structuredData.calculo)));
+      }
+      return out;
     };
 
     if (intent === 'off_topic') {
@@ -1117,6 +1158,9 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
       const permitidasGeneral = buildGeneralIntentAllowedNumbers(costConfigValuesShown);
       // Los datos del Perfil personal son reales: el chat puede repetirlos.
       for (const n of extractNumericTokens(perfilPersonalTexto)) permitidasGeneral.add(n);
+      const historial = cifrasDelHistorial();
+      const cuentas = verificarPasos(raw.pasos_calculo, [...numerosDelUsuario, ...datosPropios, ...historial, ...extractNumericTokens(perfilPersonalTexto)]);
+      for (const n of buildAllowedNumbersSet([...cuentas, ...historial, detentionTabla])) permitidasGeneral.add(n);
       return Response.json({ content: conFronteraVerificada(buildGeneralMarkdown(raw.respuesta_general, locale), permitidasGeneral) });
     }
 
@@ -1296,13 +1340,13 @@ Información específica del contexto extraída de la base de datos para este co
 - Piso o tarifa mínima requerida (calculado previamente): ${pisoStr}
 
 Instrucciones:
-1. Elige la plantilla que mejor se adapte a la intención del usuario. Si pide CONFIRMAR o ACEPTAR una carga, usa la plantilla "aceptar".
+1. Elige la plantilla que mejor se adapte a la intención del usuario. Si pide CONFIRMAR o ACEPTAR una carga, usa la plantilla "aceptar". Lee bien QUÉ pide el correo: pedir documentos (rate con, BOL, POD), pedir el número de carga, cobrar un TONU, pedir quick pay o hacer seguimiento a un pago son intenciones distintas. Si NINGUNA plantilla corresponde a lo que pide, deja plantilla_id vacío y redacta un correo propio, corto (3 a 5 líneas), profesional, con el mismo tono y la misma firma de las plantillas, que pida exactamente lo que el usuario quiere. Nunca uses una plantilla de otro tema ni dejes campos de otro tema (ej. "[Detention accrued...]" en un correo que pide el BOL).
 2. IDIOMA: escribe el correo y el asunto SIEMPRE en ${emailLang}, aunque el usuario escriba en español. Si la plantilla está en otro idioma, tradúcela fielmente sin agregar ni quitar ideas, conservando la estructura de párrafos y la firma.
 3. Rellena la firma ([Your name], [Company], MC#, DOT#, Phone, [email]) con los valores "FIRMA ..." de arriba. Si un valor dice "NO_DISPONIBLE", QUITA ese dato de la firma (si es la línea del teléfono, quita la línea; en "MC# | DOT#" deja solo el que exista). NUNCA inventes números.
 4. Rellena [Broker name] con el nombre del broker. ¡REGLA CRÍTICA!: Si el campo "Broker detectado" empieza con "MULTIPLE_BROKERS:", ENTONCES NO REDACTES NINGÚN CORREO. Devuelve ÚNICAMENTE la pregunta que se te indica allí (en español) para que el usuario elija. Si el broker es "Team", pon "Team" y elimina la línea del MC del broker en el correo si la plantilla la tiene.
 5. ¡REGLA CRÍTICA PARA CONDUCTOR!: Si el campo "Conductor detectado" empieza con "MULTIPLE_DRIVERS:", ENTONCES NO REDACTES NINGÚN CORREO. Devuelve ÚNICAMENTE la pregunta que se te indica allí.
-6. ¡REGLA CRÍTICA PARA TARIFA!: Si el usuario te pide cotizar pero NO especifica un número exacto en su mensaje, simplemente mantén el espacio de la tarifa entre corchetes (ej. $[offered] o $[rate]) en el correo para que el usuario lo llene manualmente después. NO interrumpas el flujo para preguntarle.
-7. ¡REGLA CRÍTICA DE REDACCIÓN!: ESTÁ ESTRICTAMENTE PROHIBIDO redactar tu propio correo. DEBES COPIAR Y PEGAR el 'Cuerpo exacto a copiar' de la plantilla palabra por palabra, reemplazando ÚNICAMENTE los campos entre corchetes [...] y las variables entre llaves {{...}} con los datos de la conversación (si no hay dato, deja la variable como está). No agregues ni quites oraciones. 
+6. ¡REGLA CRÍTICA PARA TARIFA!: Si el usuario te pide cotizar pero NO especifica un número exacto en su mensaje, simplemente mantén el espacio de la tarifa entre corchetes (ej. $[offered] o $[rate]) en el correo para que el usuario lo llene manualmente después. NO interrumpas el flujo para preguntarle. Si la cifra que da el usuario es POR MILLA (ej. "2.8", "2.80/mi", menor a 20), escríbela como "$2.80/mi", nunca como total ("$2.8 All-In"). Escribe los totales con separador de miles ("$1,950").
+7. ¡REGLA CRÍTICA DE REDACCIÓN!: Cuando SÍ hay una plantilla que corresponde, DEBES COPIAR Y PEGAR el 'Cuerpo exacto a copiar' de la plantilla palabra por palabra, reemplazando ÚNICAMENTE los campos entre corchetes [...] y las variables entre llaves {{...}} con los datos de la conversación (si no hay dato, deja la variable como está). No agregues ni quites oraciones. 
 8. ¡REGLAS PARA LLENAR LOS CAMPOS (ADAPTABILIDAD AL TIPO DE CARGA)!:
    - [Broker name]: Usa EXACTAMENTE el valor de "nombre" que viene en el JSON del "Broker detectado". NO uses "Team" a menos que el nombre sea literalmente "Team".
    - [Empty Return: ...]: Si el equipo es OTR (dry van, reefer, flatbed), ELIMINA COMPLETAMENTE ESTA LÍNEA DEL CORREO (no dejes espacios en blanco ni pongas N/A). Solo aplica y se llena si es drayage (puerto).
@@ -1361,6 +1405,8 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
         agregar(JSON.stringify(sender));
         agregar(brokerEmail);
         agregar(JSON.stringify(mergedTemplates));
+        // Los cargos de la tabla (TONU, layover, detention) también son datos reales.
+        agregar(JSON.stringify(loadAccessorials('FL')));
         respuesta = conFronteraVerificada(respuesta, permitidasCorreo);
       }
       const faltan = esCorreo ? missingSenderFields(sender) : [];
@@ -1390,19 +1436,33 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
 
     // (La validación determinista de presencia se movió arriba, antes de Google Maps)
 
-    const truckPayment = resolveTruckPayment(costConfigRecord, raw.pago_camion);
-    if (truckPayment.shouldPersist && truckPayment.rpm != null) {
-      await perf.time('db.persistPagoCamion', () => persistPagoCamion(base44, user.email, costConfigRecord, truckPayment.rpm, activeProfileId));
-    }
+    // QA 4-dic: el pago al camión guardado en el perfil se ignora (pudo quedar mal
+    // guardado desde el chat, p. ej. $275 / 25 mi = $11/mi) y el chat ya no lo guarda.
+    // Solo se usa si el usuario lo dice claramente en este mensaje.
+    const truckPayment = resolveTruckPayment(null, raw.pago_camion);
 
     // H3 (QA): "$2.20 per mile" / "$2.20/mi" / "2.20 por milla" es una tarifa POR MILLA.
     // Antes se tomaba 2.2 como total del flete ($2.2, $0.00 RPM → ROJO).
     const rpmOfertaMatch = String(msgSinComas || '').match(
       /\$?\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:usd\s*)?(?:per\s*mile|a\s*mile|\/\s*mi(?:le)?\b|por\s*milla|la\s*milla|\brpm\b)/i
     );
-    const tarifaOfrecidaRpm = rpmOfertaMatch && Number(rpmOfertaMatch[1]) > 0.5 && Number(rpmOfertaMatch[1]) <= 20
+    const rpmEnMensaje = rpmOfertaMatch && Number(rpmOfertaMatch[1]) > 0.5 && Number(rpmOfertaMatch[1]) <= 20
       ? Number(rpmOfertaMatch[1])
       : null;
+    // QA 4-dic: si el mensaje trae el TOTAL ("1800 firm") y además una tarifa por milla
+    // ("thats like 2.6/mi?"), la oferta es el total y la por milla es la cuenta del
+    // usuario, que se revisa abajo.
+    const totalEnMensaje = typeof raw.tarifa_ofrecida === 'number' && raw.tarifa_ofrecida >= 100 && msgSinComas.includes(String(raw.tarifa_ofrecida));
+    const tarifaOfrecidaRpm = totalEnMensaje ? null : rpmEnMensaje;
+    const rpmQueCalculoElUsuario = totalEnMensaje ? rpmEnMensaje : null;
+    const notas: string[] = [];
+    const L = (es: string, en: string) => (locale === 'en' ? en : es);
+    // QA 4-dic: la tarjeta muestra "Origen → Destino" (antes solo salía el origen).
+    const ponerRutaTexto = (q: CalculatedQuote) => {
+      const o = typeof raw.origen === 'string' ? raw.origen.trim() : '';
+      const d = typeof raw.destino === 'string' && raw.destino.toUpperCase() !== 'US' ? raw.destino.trim() : '';
+      if (o && d) q.rutaTexto = `${o} → ${d}`;
+    };
     const tarifaOfrecida = tarifaOfrecidaRpm == null && typeof raw.tarifa_ofrecida === 'number' && isFinite(raw.tarifa_ofrecida) && raw.tarifa_ofrecida > 0
       ? raw.tarifa_ofrecida
       : null;
@@ -1421,10 +1481,14 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
     }
 
     if (raw.equipo === 'drayage') {
-      const tamano: Tamano | null = ['20', '40', '45', '20_heavy'].includes(raw.tamano) ? (raw.tamano as Tamano) : null;
+      let tamano: Tamano | null = ['20', '40', '45', '20_heavy'].includes(raw.tamano) ? (raw.tamano as Tamano) : null;
+      // QA 4-dic: como haría un dispatcher, se responde con el tamaño más común (40')
+      // y se dice el supuesto, en vez de frenar la respuesta para preguntar.
       if (!tamano) {
-        content = buildEquipmentQuestionMarkdown('size', locale);
-      } else {
+        tamano = '40';
+        notas.push(L(`ℹ️ Supuse un contenedor de **40'**. Si es de 20' o 45', dímelo y lo ajusto.`, `ℹ️ I assumed a **40'** container. If it's a 20' or 45', tell me and I'll adjust.`));
+      }
+      {
         const outcome = resolveDrayageQuote({
           origenRaw: raw.origen,
           destinoRaw: raw.destino,
@@ -1441,6 +1505,7 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
           customAccessorialsText,
           dynamicContainerRoutes,
           stateMarketData,
+          millasDelUsuario,
         });
         if (outcome.kind === 'ask_miles') {
           content = raw.destino ? buildAskMilesMarkdown(outcome.ciudadConocida, locale) : buildMissingDataMarkdown(locale);
@@ -1448,6 +1513,7 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
           content = buildSanityCapMarkdown(locale);
         } else {
           calculo = outcome.calculo;
+          ponerRutaTexto(outcome.calculo);
           content = buildRateCheckMarkdown(outcome.calculo, locale);
           if (preguntaPorTotalRedondo(ultimoMensajeDelDispatcher(cappedMessages))) {
             content += `\n\n${buildDrayageRoundTripMarkdown(outcome.calculo, locale)}`;
@@ -1455,7 +1521,14 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
         }
       }
     } else {
-      const resolvedEquipment = resolveEquipment(raw.equipo);
+      let resolvedEquipment = resolveEquipment(raw.equipo);
+      // QA 4-dic: sin equipo no se frena la respuesta. Se usa dry van (el más común),
+      // se dice el supuesto y el usuario puede corregirlo. Tu costo y tu meta no
+      // dependen del equipo.
+      if (resolvedEquipment.status === 'ask' && resolvedEquipment.reason === 'missing') {
+        resolvedEquipment = resolveEquipment('dry_van');
+        notas.push(L(`ℹ️ Supuse **dry van** para comparar con el mercado. Si es reefer, flatbed u otro equipo, dímelo y lo ajusto.`, `ℹ️ I assumed **dry van** to compare with the market. If it's reefer, flatbed or other equipment, tell me and I'll adjust.`));
+      }
       if (resolvedEquipment.status === 'ask') {
         content = buildEquipmentQuestionMarkdown(resolvedEquipment.reason, locale);
       } else if (lugaresSueltos) {
@@ -1516,6 +1589,7 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
           tarifaBreakEvenPropia: costConfig?.tarifa_break_even != null ? Number(costConfig.tarifa_break_even) : null,
           stateMarketData,
           customAccessorialsText,
+          millasDelUsuario,
         });
         if (outcome.kind === 'national_rpm_only') {
           rpmPermitido = outcome.rpm;
@@ -1543,6 +1617,7 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
           content = buildSanityCapMarkdown(locale);
         } else {
           calculo = outcome.calculo;
+          ponerRutaTexto(outcome.calculo);
           content = buildRateCheckMarkdown(outcome.calculo, locale);
         }
       }
@@ -1557,22 +1632,25 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
     // Ya no se inyecta el origen/destino como comentario HTML, ya que el 
     // frontend lo estaba renderizando visiblemente en algunos casos.
 
-    // Medio 7: si la consulta usó un pago al camión del mensaje distinto al
-    // guardado, se dice de dónde salió y que el perfil no cambió. Va después
-    // de la frontera de números porque son datos del usuario, no de la IA.
-    let notaPagoCamion = '';
-    if (
-      calculo && truckPayment.fuente === 'mensaje' && truckPayment.rpm != null &&
-      truckPayment.guardado != null && Math.abs(truckPayment.rpm - truckPayment.guardado) > 0.001
-    ) {
-      const usado = `$${truckPayment.rpm.toFixed(2)}/mi`;
-      const perfil = `$${truckPayment.guardado.toFixed(2)}/mi`;
-      notaPagoCamion = locale === 'en'
-        ? `\n\nℹ️ For this quote I used **${usado}** as truck pay (from your message). Your saved value (**${perfil}**) did not change — update it in the Calculator.`
-        : `\n\nℹ️ Para esta consulta usé **${usado}** como pago al camión (de tu mensaje). Tu valor guardado (**${perfil}**) no cambió — actualízalo en la Calculadora.`;
+    // QA 4-dic: cuentas hechas por el código con los datos del usuario (no por la IA),
+    // por eso van después del bloqueo de cifras.
+    if (calculo && calculo.tarifaOfrecida != null && calculo.millasIda > 0) {
+      const rpmReal = calculo.tarifaOfrecida / calculo.millasIda;
+      if (rpmQueCalculoElUsuario != null) {
+        const bien = Math.abs(rpmQueCalculoElUsuario - rpmReal) <= 0.05;
+        notas.push(bien
+          ? L(`✔️ Tu cuenta está bien: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**.`, `✔️ Your math checks out: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**.`)
+          : L(`✏️ Revisé tu cuenta: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**, no $${rpmQueCalculoElUsuario.toFixed(2)}/mi.`, `✏️ I checked your math: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${calculo.millasIda} mi = **$${rpmReal.toFixed(2)}/mi**, not $${rpmQueCalculoElUsuario.toFixed(2)}/mi.`));
+      }
+      if (millasDeadhead > 0) {
+        const totalMillas = calculo.millasIda + millasDeadhead;
+        const rpmConDh = calculo.tarifaOfrecida / totalMillas;
+        notas.push(L(`🚚 Con ${millasDeadhead} mi de deadhead: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${totalMillas} mi = **$${rpmConDh.toFixed(2)}/mi reales**.`, `🚚 With ${millasDeadhead} deadhead miles: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${totalMillas} mi = **$${rpmConDh.toFixed(2)}/mi real**.`));
+      }
     }
+    const notaFinal = notas.length ? `\n\n${notas.join('\n')}` : '';
 
-    const responsePayload: any = { content: conFronteraVerificada(content, permitidasRateCheck) + notaPagoCamion };
+    const responsePayload: any = { content: conFronteraVerificada(content, permitidasRateCheck) + notaFinal };
     if (calculo && millasDeadhead > 0) {
       (calculo as any).millasDeadhead = millasDeadhead;
     }

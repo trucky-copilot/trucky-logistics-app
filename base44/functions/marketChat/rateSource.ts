@@ -21,7 +21,6 @@ export const RATE_CACHE_TTL_MS = 60 * 1000;
 const PAGE = 500;
 
 let loadedAt = 0;
-let inflight: Promise<RateLoadResult> | null = null;
 
 export interface RateLoadResult {
   source: 'db' | 'json' | 'cache';
@@ -62,34 +61,30 @@ export function buildFromRows(rows: { routes: any[]; accessorials: any[]; aliase
 
 export function resetRateSourceCache(): void {
   loadedAt = 0;
-  inflight = null;
 }
 
 export async function ensureRatesFromDb(base44: any, now = Date.now()): Promise<RateLoadResult> {
   if (loadedAt && now - loadedAt < RATE_CACHE_TTL_MS) return { source: 'cache' };
-  if (inflight) return inflight;
-  inflight = (async (): Promise<RateLoadResult> => {
-    try {
-      const db = base44.asServiceRole.entities;
-      const [routes, accessorials, aliases] = await Promise.all([
-        readAll(db, 'RateRoute'), readAll(db, 'RateAccessorial'), readAll(db, 'RateAlias'),
-      ]);
-      const built = buildFromRows({ routes, accessorials, aliases });
-      loadedAt = now; // aunque se rechace, no reintentar en cada mensaje
-      if (!built.ok) {
-        console.warn(`[rateSource] se mantienen las tarifas actuales: ${built.reason}`);
-        return { source: 'json', reason: built.reason };
-      }
-      setRateTables(built.tables); // valida otra vez y cambia todo junto
-      setAliases(built.aliases);
-      return { source: 'db' };
-    } catch (err) {
-      loadedAt = now;
-      console.warn('[rateSource] error leyendo tarifas de la base; se mantienen las actuales', err);
-      return { source: 'json', reason: 'error-lectura' };
-    } finally {
-      inflight = null;
+  // QA 4-dic: se marca antes de leer, así un solo mensaje lee la base y los demás
+  // siguen con las tarifas actuales. Ya no se comparte una promesa entre mensajes:
+  // si el mensaje que la creó terminaba antes, los demás quedaban esperando para
+  // siempre y el chat respondía "I couldn't process that one".
+  loadedAt = now;
+  try {
+    const db = base44.asServiceRole.entities;
+    const [routes, accessorials, aliases] = await Promise.all([
+      readAll(db, 'RateRoute'), readAll(db, 'RateAccessorial'), readAll(db, 'RateAlias'),
+    ]);
+    const built = buildFromRows({ routes, accessorials, aliases });
+    if (!built.ok) {
+      console.warn(`[rateSource] se mantienen las tarifas actuales: ${built.reason}`);
+      return { source: 'json', reason: built.reason };
     }
-  })();
-  return inflight;
+    setRateTables(built.tables); // valida otra vez y cambia todo junto
+    setAliases(built.aliases);
+    return { source: 'db' };
+  } catch (err) {
+    console.warn('[rateSource] error leyendo tarifas de la base; se mantienen las actuales', err);
+    return { source: 'json', reason: 'error-lectura' };
+  }
 }

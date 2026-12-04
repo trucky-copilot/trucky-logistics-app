@@ -104,6 +104,8 @@ export default function Layout() {
   };
 
   const isChat = location.pathname.startsWith('/chat');
+  // Chat y Emails se quedan quietos: sin animación de entrada ni de tarjetas.
+  const sinAnimacion = isChat || location.pathname.startsWith('/emails');
 
   // Clases de un ítem del menú (Figma · Sidebar/Nav Item: Default / Hover / Active).
   const navCls = (active, admin = false) => `
@@ -258,8 +260,8 @@ export default function Layout() {
           {/* Ajuste 3-dic: cada módulo entra con movimiento; el chat se queda quieto. */}
           <div
             key={location.pathname}
-            className={isChat ? 'h-full' : 'min-h-full pagina-entrar'}
-            {...(isChat ? { 'data-sin-animacion': '' } : { 'data-pagina': '' })}
+            className={isChat ? 'h-full' : (sinAnimacion ? 'min-h-full' : 'min-h-full pagina-entrar')}
+            {...(sinAnimacion ? { 'data-sin-animacion': '' } : { 'data-pagina': '' })}
           >
             <Outlet />
           </div>

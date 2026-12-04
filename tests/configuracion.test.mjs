@@ -81,6 +81,12 @@ test('ajuste 3-dic (2): Quitar animaciones, módulos con movimiento y chat quiet
   assert.match(leer('../src/lib/useCardReveal.js'), /closest\('\[data-sin-animacion\]'\)/);
 });
 
+test('QA 4-dic: Emails se queda quieto igual que el Chat', () => {
+  const layout = leer('../src/components/Layout.jsx');
+  assert.match(layout, /const sinAnimacion = isChat \|\| location\.pathname\.startsWith\('\/emails'\)/);
+  assert.match(layout, /\.\.\.\(sinAnimacion \? \{ 'data-sin-animacion': '' \}/);
+});
+
 test('QA 2-dic: Gmail vencido muestra Reconectar', () => {
   assert.match(leer('../src/pages/Emails.jsx'), /Reconectar Gmail/);
   assert.match(leer('../src/pages/MarketChat.jsx'), /'Reconectar Gmail'/);

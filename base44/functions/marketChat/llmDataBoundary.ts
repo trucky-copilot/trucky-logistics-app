@@ -152,7 +152,7 @@ export function buildStaticRateCheckNumbers(): number[] {
 }
 
 export function figuresFromCalculatedQuote(q: CalculatedQuote): number[] {
-  const numeros: number[] = [q.millasIda, q.objetivo, ...buildStaticRateCheckNumbers()];
+  const numeros: number[] = [q.millasIda, q.objetivo, Math.round(q.objetivo), ...buildStaticRateCheckNumbers()];
   if (q.millasIda > 0) {
     const rpmMkt = q.precioIncluyeRegreso ? (q.objetivo / (q.millasIda * 2)) : (q.objetivo / q.millasIda);
     numeros.push(rpmMkt, Number(rpmMkt.toFixed(2)));
