@@ -8,6 +8,7 @@ import {
   CheckCircle2, Clock, X, Loader2, ArrowUpRight, Copy, Check,
   ChevronRight, Lock, Bot, HelpCircle, ThumbsUp, ThumbsDown, Paperclip, FileText, Download, Eye, Image as ImageIcon, ExternalLink
 } from 'lucide-react';
+import DeleteConfirmModal from '@/components/DeleteConfirmModal';
 import { base44 } from '@/api/base44Client';
 import { useOrganizationId, useAppState } from '@/lib/AppStateContext';
 import { useProfile } from '@/lib/ProfileContext';
@@ -31,8 +32,8 @@ import {
   requestGoogleToken,
   obtenerPermisoGuardado,
   conectarGmail,
-  listarCuentasGmail,
   hacerPrincipalGmail,
+  desconectarGmail,
   GMAIL_NOT_CONNECTED,
 } from '@/lib/googleAuthHelper';
 
@@ -689,22 +690,29 @@ export default function Emails() {
     }
   };
 
-  // QA 7-dic: varias cuentas de Gmail en el perfil → se puede cambiar la cuenta de la bandeja.
-  const [cuentasGmail, setCuentasGmail] = useState([]);
+  // QA 7-dic: cambiar la cuenta de Gmail = conectar la nueva y quitar la anterior.
+  // Primero se conecta la nueva: si el usuario cierra la ventana de Google, no se pierde la actual.
+  const [confirmarCambio, setConfirmarCambio] = useState(false);
   const [cambiandoCuenta, setCambiandoCuenta] = useState(false);
-  useEffect(() => {
-    if (isDemoUser) return;
-    listarCuentasGmail(activeProfileId).then(setCuentasGmail).catch(() => setCuentasGmail([]));
-  }, [activeProfileId, googleConnectedEmail, isDemoUser]);
 
-  const cambiarCuentaGmail = async (email) => {
-    if (!email || email === googleConnectedEmail || cambiandoCuenta) return;
+  const cambiarCuentaGmail = async () => {
+    setConfirmarCambio(false);
+    const anterior = googleConnectedEmail;
     setCambiandoCuenta(true);
     try {
-      await hacerPrincipalGmail(activeProfileId, email); // queda como la cuenta activa del perfil
-      setGoogleConnectedEmail(email);
-      await handleRefreshInbox(); // vuelve a cargar la bandeja con esa cuenta
+      const nueva = await conectarGmail(activeProfileId, ''); // ventana de Google para elegir cuenta
+      if (!nueva?.email || nueva.email.toLowerCase() === String(anterior).toLowerCase()) return;
+      await hacerPrincipalGmail(activeProfileId, nueva.email); // la nueva queda como la cuenta del perfil
+      if (anterior && anterior.includes('@')) await desconectarGmail(activeProfileId, anterior);
+      setGoogleConnectedEmail(nueva.email);
+      setConexionVencida(false);
+      toast({
+        title: isEs ? 'Cuenta cambiada' : 'Account switched',
+        description: isEs ? `Ahora estás conectado como ${nueva.email}.` : `You're now connected as ${nueva.email}.`,
+      });
+      await handleRefreshInbox();
     } catch (err) {
+      if (String(err?.message || '') === GMAIL_NOT_CONNECTED) return; // cerró la ventana: se queda la actual
       toast({
         title: isEs ? 'No se pudo cambiar de cuenta' : 'Could not switch account',
         description: err?.message || '',
@@ -1695,23 +1703,22 @@ export default function Emails() {
                 className="px-2.5 py-0.5 rounded-md bg-amber-500/15 text-[11px] font-semibold text-t-warning border border-amber-500/40 hover:bg-amber-500/25">
                 {isEs ? `Reconectar Gmail · ${googleConnectedEmail}` : `Reconnect Gmail · ${googleConnectedEmail}`}
               </button>
-            ) : googleConnectedEmail && googleConnectedEmail.includes('@') && cuentasGmail.length > 1 ? (
-              <select
-                value={googleConnectedEmail}
-                onChange={(e) => cambiarCuentaGmail(e.target.value)}
-                disabled={cambiandoCuenta}
-                aria-label={isEs ? 'Cambiar cuenta de Gmail' : 'Switch Gmail account'}
-                title={isEs ? 'Cambiar cuenta de Gmail' : 'Switch Gmail account'}
-                className="px-2 py-0.5 rounded-md bg-muted text-[11px] font-medium text-foreground border border-border focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
-              >
-                {cuentasGmail.map((c) => (
-                  <option key={c.gmail_email} value={c.gmail_email}>{c.gmail_email}</option>
-                ))}
-              </select>
             ) : googleConnectedEmail && googleConnectedEmail.includes('@') ? (
-              <span className="px-2 py-0.5 rounded-md bg-muted text-[11px] font-medium text-foreground border border-border">
-                {googleConnectedEmail}
-              </span>
+              <>
+                <span className="px-2 py-0.5 rounded-md bg-muted text-[11px] font-medium text-foreground border border-border">
+                  {googleConnectedEmail}
+                </span>
+                {!isDemoUser && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmarCambio(true)}
+                    disabled={cambiandoCuenta}
+                    className="px-2.5 py-0.5 rounded-md bg-muted text-[11px] font-semibold text-foreground border border-border hover:bg-muted/70 disabled:opacity-60"
+                  >
+                    {cambiandoCuenta ? (isEs ? 'Cambiando…' : 'Switching…') : (isEs ? 'Cambiar cuenta' : 'Switch account')}
+                  </button>
+                )}
+              </>
             ) : (
               <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-[11px] font-medium text-t-warning border border-amber-500/30">
                 {isEs ? 'Sin cuenta conectada · usa Sincronizar' : 'No account connected · use Sync'}
@@ -2591,6 +2598,16 @@ export default function Emails() {
           </div>
         </div>
       )}
+      <DeleteConfirmModal
+        isOpen={confirmarCambio}
+        title={isEs ? '¿Cambiar la cuenta de Gmail?' : 'Switch Gmail account?'}
+        subtitle={isEs ? `Se quitará ${googleConnectedEmail} y conectarás otra cuenta.` : `${googleConnectedEmail} will be removed and you'll connect another account.`}
+        onConfirm={cambiarCuentaGmail}
+        onClose={() => setConfirmarCambio(false)}
+        loading={cambiandoCuenta}
+        confirmText={isEs ? 'Cambiar cuenta' : 'Switch account'}
+        cancelText={isEs ? 'Cancelar' : 'Cancel'}
+      />
     </div>
   );
 }

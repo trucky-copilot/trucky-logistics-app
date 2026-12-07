@@ -94,10 +94,12 @@ test('QA 7-dic: efecto de vidrio de vuelta en las tarjetas', () => {
   assert.match(css, /html:not\(\.dark\) \.t-surface,[\s\S]*?backdrop-filter: blur\(16px\)/);
 });
 
-test('QA 7-dic: Emails deja cambiar la cuenta de Gmail cuando hay varias', () => {
+test('QA 7-dic: Emails deja cambiar la cuenta de Gmail (quita la actual y conecta otra)', () => {
   const emails = leer('../src/pages/Emails.jsx');
-  assert.match(emails, /cuentasGmail\.length > 1 \? \(\s*<select/);
-  assert.match(emails, /await hacerPrincipalGmail\(activeProfileId, email\)/);
+  assert.match(emails, /'Cambiar cuenta'/);
+  // Primero se conecta la nueva y después se quita la anterior.
+  assert.match(emails, /await conectarGmail\(activeProfileId, ''\)[\s\S]*?await hacerPrincipalGmail\(activeProfileId, nueva\.email\)[\s\S]*?await desconectarGmail\(activeProfileId, anterior\)/);
+  assert.doesNotMatch(emails, /cuentasGmail/);
 });
 
 test('QA 2-dic: Gmail vencido muestra Reconectar', () => {
