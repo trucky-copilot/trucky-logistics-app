@@ -238,3 +238,13 @@ Deno.test('tarifa promedio: "y en flatbed?" sigue la consulta anterior (no es un
   // "reffer" se entiende como reefer.
   assert(entry.includes('reefer|refeer|reffer|refer|rifer'));
 });
+
+Deno.test('equipo: una ruta escrita sin equipo se pregunta; los seguimientos heredan', () => {
+  const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
+  // "de miami a tampa" sin equipo: aunque la IA quiera heredar, se pregunta.
+  assert(/else if \(!esConsultaPromedio && raw\.origen && raw\.destino[\s\S]*?if \(nombraLaRuta\) raw\.equipo = 'unknown';/.test(entry));
+  // Si el mensaje trae el equipo ("¿y flatbed?"), manda ese equipo.
+  assert(/if \(equipoEnUltimoMensaje\) \{\s*raw\.equipo = equipoEnUltimoMensaje;/.test(entry));
+  // La pregunta de rutas ofrece dry van, reefer y flatbed.
+  assert(entry.includes('? Tenemos: dry van, reefer y flatbed.`'));
+});

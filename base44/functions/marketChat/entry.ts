@@ -1147,6 +1147,16 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
         m.role === 'user' && extraerEquipoDeTexto(String(m.content || '').toLowerCase()) === raw.equipo);
       if (!dichoPorElUsuario) raw.equipo = 'unknown';
       else if (esConsultaPromedio && raw.equipo === 'drayage') raw.equipo = 'unknown';
+      // QA 7-dic: una RUTA escrita en este mensaje sin equipo es una consulta nueva: se
+      // pregunta el equipo. La herencia queda para los seguimientos que no nombran lugares
+      // ("¿y si le sumo hazmat?"); "¿y flatbed?" trae su propio equipo.
+      else if (!esConsultaPromedio && raw.origen && raw.destino && String(raw.destino).toUpperCase() !== 'US') {
+        const nombraLaRuta = [raw.origen, raw.destino].some((l) => {
+          const ciudad = String(l || '').split(',')[0].trim().toLowerCase();
+          return ciudad.length > 2 && ultimoMsg.toLowerCase().includes(ciudad);
+        });
+        if (nombraLaRuta) raw.equipo = 'unknown';
+      }
     }
 
 
