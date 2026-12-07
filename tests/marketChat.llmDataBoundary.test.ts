@@ -103,7 +103,7 @@ Deno.test('rate_check: el texto generado por buildRateCheckMarkdown SIEMPRE pasa
   const escenarios = [
     getQuote(resolveDrayageQuote({ destinoRaw: 'Pompano Beach', tamano: '40', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: 500 })),
     getQuote(resolveDrayageQuote({ destinoRaw: 'Houston', tamano: '40', millasIdaDeclaradas: null, pagoCamionRpm: 2.0, tarifaOfrecida: 900, costoPorMillaPropio: 1.5 })),
-    getQuote(resolveDrayageQuote({ destinoRaw: 'Houston', tamano: '45', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: null })),
+    getQuote(resolveDrayageQuote({ destinoRaw: 'Pompano Beach', tamano: '45', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: null })),
     getQuote(resolveDrayageQuote({ destinoRaw: 'Fake City, Florida', tamano: '40', millasIdaDeclaradas: 90, pagoCamionRpm: null, tarifaOfrecida: null })),
     getQuote(resolveGenericQuote({ equipment: dryVan, millasIdaDeclaradas: 420, pagoCamionRpm: 2.5, tarifaOfrecida: 1200 })),
     getQuote(resolveGenericQuote({ equipment: dryVan, millasIdaDeclaradas: 60, pagoCamionRpm: null, tarifaOfrecida: null })),

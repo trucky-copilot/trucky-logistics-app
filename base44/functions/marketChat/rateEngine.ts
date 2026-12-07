@@ -58,12 +58,13 @@
 // hardcodeado acá — mismo principio que ya regía antes de este SDD.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { traducirEtiqueta, difiereMasDe90 } from './chatSmarts.ts';
+import { traducirEtiqueta, difiereDemasiado } from './chatSmarts.ts';
 import {
   lookupRoute,
   findClosestRouteByMiles,
   recordUnmatchedRoute,
   loadAccessorials,
+  tablaTieneTamano,
   type Estado,
   type Tamano,
   type RouteRecord,
@@ -805,6 +806,8 @@ export function buildMarginVerdictMarkdown(resultado: ProfileMarginResult, local
 export type DrayageOutcome =
   | { kind: 'ask_miles'; ciudadConocida: string | null }
   | { kind: 'fuera_de_rango' }
+  // QA 7-dic: la tabla del administrador de ese estado no tiene ese tamaño.
+  | { kind: 'tamano_no_disponible'; estado: Estado }
   | { kind: 'quote'; calculo: CalculatedQuote };
 
 export interface CalculatedQuote {
@@ -1246,6 +1249,18 @@ export function resolveDrayageQuote(params: {
     }
   }
 
+  // QA 7-dic: si la tabla que se usaría (la del estado, o la del vecino con tabla) no
+  // tiene ese tamaño de contenedor, se dice eso y no se aproxima un precio.
+  {
+    const vecino = resolveReferenceState(destinoRaw || origenRaw);
+    const estadoTabla: Estado | null = (estadoResuelto === 'FL' || estadoResuelto === 'TX')
+      ? (estadoResuelto as Estado)
+      : (vecino.cercano ? vecino.estado : null);
+    if (estadoTabla && !tablaTieneTamano(estadoTabla, tamano)) {
+      return { kind: 'tamano_no_disponible', estado: estadoTabla };
+    }
+  }
+
   if (estadoResuelto && (estadoResuelto === 'FL' || estadoResuelto === 'TX')) {
     let match: TableMatch | null = null;
     let isMilesFallback = false;
@@ -1269,11 +1284,11 @@ export function resolveDrayageQuote(params: {
     // (se tomaba el de OTRA ruta con millas parecidas), así que editar la tarifa en
     // el panel no se reflejaba. Google Maps se usa solo cuando la ciudad NO está (paso 2).
 
-    // QA 4-dic: si las millas de Google Maps difieren más del 90% de las de la fila,
-    // la fila no es este viaje (sale de otro puerto): se usan las de Google Maps y la
-    // tarifa fija de la tabla para esa distancia (paso 2). Las millas que escribe el
-    // usuario no activan esta regla.
-    if (match && hasGoogleMiles && !millasDelUsuario && difiereMasDe90(match.millasIda, millasIdaDeclaradas as number)) {
+    // QA 7-dic (plan B): si las millas de la fila y las de Google Maps difieren más del
+    // 85% del número menor, la fila no es este viaje (mide desde otro puerto): se usan las
+    // de Google Maps y la tarifa fija de la tabla para esa distancia (paso 2). Las millas
+    // que escribe el usuario no activan esta regla.
+    if (match && hasGoogleMiles && !millasDelUsuario && difiereDemasiado(match.millasIda, millasIdaDeclaradas as number)) {
       match = null;
     }
 
@@ -1656,8 +1671,8 @@ export function resolveGenericQuote(params: {
       }
     }
 
-    // QA 4-dic: misma regla del 90% con las millas de Google Maps (ver drayage).
-    if (tableMatchFlat && !millasDelUsuario && difiereMasDe90(tableMatchFlat.millasIda, millasIda)) {
+    // QA 7-dic: mismo plan B del 85% con las millas de Google Maps (ver drayage).
+    if (tableMatchFlat && !millasDelUsuario && difiereDemasiado(tableMatchFlat.millasIda, millasIda)) {
       tableMatchFlat = null;
     }
 

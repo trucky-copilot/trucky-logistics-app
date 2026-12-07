@@ -74,7 +74,7 @@ import { mergeTemplates } from '../../shared/emailTemplates.ts';
 import { fillSenderFields, missingSenderFields, senderData } from './senderSignature.ts';
 import { esRutaExplicita, pideNacional } from './routeIntent.ts';
 import { unirRespuestas, subPeticionesValidas } from './multiRequest.ts';
-import { lugarParaMapa, puertoSinNombre, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
+import { lugarParaMapa, puertoSinNombre, terminalesDelMensaje, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
 import { buscarPlantillaPorNombre, variablesDe, llenarVariables, preguntaPorFaltantes, valorUnicoDelMensaje } from '../../shared/namedTemplates.ts';
 import { findBrokerEmail } from './brokerEmail.ts';
 
@@ -902,6 +902,14 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
 
     // QA 4-dic (Backlog): "Port"/"Puerto" a secas = puerto principal del estado del otro
     // punto. Lo decide el código; antes dependía de la IA ("Port, FL" o "Port, GA").
+    // QA 7-dic: si el usuario nombró una terminal (SFCT, POMTOC, FIT, PET, M669, NS
+    // Rossville, BNSF, APM Mobile, Port NOL, Garden City), el origen o destino lleva
+    // siempre su nombre fijo, sin depender de cómo lo interprete la IA.
+    {
+      const t = terminalesDelMensaje(ultimoMsg);
+      if (t.origen) raw.origen = t.origen;
+      if (t.destino) raw.destino = t.destino;
+    }
     // Solo estos lugares (los que eran "Port" a secas) se miden desde el puerto.
     const puertosResueltos = new Set<string>();
     {
@@ -1536,7 +1544,9 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
           stateMarketData,
           millasDelUsuario,
         });
-        if (outcome.kind === 'ask_miles') {
+        if (outcome.kind === 'tamano_no_disponible') {
+          content = L('Ese tamaño de contenedor no está en la base de datos.', 'That container size is not in the database.');
+        } else if (outcome.kind === 'ask_miles') {
           content = raw.destino ? buildAskMilesMarkdown(outcome.ciudadConocida, locale) : buildMissingDataMarkdown(locale);
         } else if (outcome.kind === 'fuera_de_rango') {
           content = buildSanityCapMarkdown(locale);

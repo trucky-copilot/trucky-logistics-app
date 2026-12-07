@@ -3,7 +3,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert';
 import {
   normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados,
-  traducirEtiqueta, detentionDeTabla, difiereMasDe90,
+  traducirEtiqueta, detentionDeTabla, difiereDemasiado, terminalesDelMensaje,
 } from '../base44/functions/marketChat/chatSmarts.ts';
 import { resolveGenericQuote, resolveDrayageQuote, resolveEquipment, buildRateCheckMarkdown } from '../base44/functions/marketChat/rateEngine.ts';
 
@@ -115,11 +115,38 @@ Deno.test('tarjeta: la oferta también se muestra por milla', () => {
   assert(buildRateCheckMarkdown(out.calculo, 'en').includes('= $5.45/mi over 330 mi'));
 });
 
-Deno.test('millas: la regla del 90% compara Google Maps contra la fila de la tabla', () => {
-  assertEquals(difiereMasDe90(238, 35), true);   // Tampa→Lakeland: la fila mide desde Miami
-  assertEquals(difiereMasDe90(13, 10), false);   // Doral→Hialeah: diferencia normal
-  assertEquals(difiereMasDe90(664, 660), false);
-  assertEquals(difiereMasDe90(null, 35), false);
+Deno.test('millas: plan B del 85% (contra el número menor) cuando la fila de la tabla no es el viaje', () => {
+  assertEquals(difiereDemasiado(238, 35), true);   // Tampa→Lakeland: la fila mide desde Miami
+  assertEquals(difiereDemasiado(4, 27), true);     // FIT→Miami: la fila mide desde el puerto de Miami
+  assertEquals(difiereDemasiado(246, 41), true);   // Port Tampa Bay→Palmetto
+  assertEquals(difiereDemasiado(13, 10), false);   // Doral→Hialeah: diferencia normal
+  assertEquals(difiereDemasiado(4, 9), false);     // POMTOC→Miami: menos de 10 mi de diferencia
+  assertEquals(difiereDemasiado(45, 25), false);   // PET→33186: 80%, manda la tabla
+  assertEquals(difiereDemasiado(238, 232), false);
+  assertEquals(difiereDemasiado(null, 35), false);
+});
+
+Deno.test('terminales: el origen o destino lleva siempre el nombre fijo de la terminal', () => {
+  assertEquals(terminalesDelMensaje('South Florida Contain a Fort Myers contenedor 20'), { origen: 'Miami SFCT, FL', destino: null });
+  assertEquals(terminalesDelMensaje('FIT Terminal a Miami contenedor heavy').origen, 'Fort Lauderdale FIT, FL');
+  assertEquals(terminalesDelMensaje('PET a 33186 Miami contenedor 20').origen, 'Fort Lauderdale PET, FL');
+  assertEquals(terminalesDelMensaje('Port Tampa Bay M669 a Palmetto contenedor 20').origen, 'Tampa M669, FL');
+  assertEquals(terminalesDelMensaje('NS Rossville a Stuttgart Arkanasas').origen, 'Rossville, TN');
+  assertEquals(terminalesDelMensaje('from doral to POMTOC 40').destino, 'Miami POMTOC, FL');
+  // "fit" y "pet" en minúscula son palabras comunes, no terminales.
+  assertEquals(terminalesDelMensaje('will a 53 van fit 26 pallets to tampa'), { origen: null, destino: null });
+  assertEquals(terminalesDelMensaje('Coppell a Irving contenedor 20'), { origen: null, destino: null });
+});
+
+Deno.test('contenedor: si la tabla del estado no tiene ese tamaño, solo se dice eso', () => {
+  // Texas solo tiene 20' y 40' en la tabla del administrador.
+  const tx45 = resolveDrayageQuote({ origenRaw: 'Coppell, TX', destinoRaw: 'Irving, TX', tamano: '45', millasIdaDeclaradas: 15, pagoCamionRpm: null, tarifaOfrecida: null });
+  assertEquals(tx45.kind, 'tamano_no_disponible');
+  const txHeavy = resolveDrayageQuote({ origenRaw: 'Coppell, TX', destinoRaw: 'Irving, TX', tamano: '20_heavy', millasIdaDeclaradas: 15, pagoCamionRpm: null, tarifaOfrecida: null });
+  assertEquals(txHeavy.kind, 'tamano_no_disponible');
+  // Texas 20' y 40', y Florida en sus cuatro tamaños, siguen cotizando con la tabla.
+  assertEquals(resolveDrayageQuote({ origenRaw: 'Coppell, TX', destinoRaw: 'Irving, TX', tamano: '40', millasIdaDeclaradas: 15, pagoCamionRpm: null, tarifaOfrecida: null }).kind, 'quote');
+  assertEquals(resolveDrayageQuote({ origenRaw: 'Doral, FL', destinoRaw: 'Fort Lauderdale, FL', tamano: '20_heavy', millasIdaDeclaradas: 25, pagoCamionRpm: null, tarifaOfrecida: null }).kind, 'quote');
 });
 
 Deno.test('drayage: Tampa→Lakeland usa las millas de Google Maps y la tarifa fija de esa distancia', () => {

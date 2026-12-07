@@ -520,7 +520,9 @@ Deno.test('drayage: 20\' en Houston sale de la tabla TX v3 (20\' nativo, ya no s
   assertEquals(outcome.calculo.dobleSupuesto, false);
 });
 
-Deno.test('drayage: 45\' en Houston deriva con doble supuesto (kickoff §12 riesgo nuevo)', () => {
+// QA 7-dic: antes el 45' de Texas se aproximaba desde el 40' (doble supuesto). Ahora,
+// si la tabla del administrador no tiene ese tamaño, solo se avisa que no está.
+Deno.test('drayage: 45\' en Houston — la tabla de Texas no tiene ese tamaño y no se aproxima', () => {
   const outcome = resolveDrayageQuote({
     destinoRaw: 'Houston',
     tamano: '45',
@@ -528,11 +530,7 @@ Deno.test('drayage: 45\' en Houston deriva con doble supuesto (kickoff §12 ries
     pagoCamionRpm: null,
     tarifaOfrecida: null,
   });
-  assertEquals(outcome.kind, 'quote');
-  if (outcome.kind !== 'quote') throw new Error('unreachable');
-  assertEquals(outcome.calculo.objetivo, 682); // round(670 * 1.018)
-  assertEquals(outcome.calculo.targetSource, 'derivado');
-  assertEquals(outcome.calculo.dobleSupuesto, true);
+  assertEquals(outcome.kind, 'tamano_no_disponible');
 });
 
 // Criterio 2 (actualizado): un vecino sin tabla propia, en tramo ≤ 200 mi, usa la
@@ -1306,12 +1304,9 @@ Deno.test('respuesta: con tabla, una sola cifra — el objetivo de tabla, sin c�
   assertStringIncludes(out, 'Sin piso');
 });
 
-Deno.test('respuesta: un objetivo derivado se declara explícitamente como tal, nunca como tabla', () => {
-  const outcome = resolveDrayageQuote({ destinoRaw: 'Houston', tamano: '45', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: null });
-  if (outcome.kind !== 'quote') throw new Error('fixture inválido');
-  const out = buildRateCheckMarkdown(outcome.calculo);
-  assertStringIncludes(out, 'derivado del 40\'');
-  assertStringIncludes(out, 'doble supuesto');
+Deno.test('respuesta: un tamaño que no está en la tabla no se cotiza como si fuera de tabla', () => {
+  const outcome = resolveDrayageQuote({ destinoRaw: 'Houston', tamano: '20_heavy', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: null });
+  assertEquals(outcome.kind, 'tamano_no_disponible');
 });
 
 // reconciliación con chat-idioma-toggle: reemplaza `respuesta: sin oferta
@@ -1713,7 +1708,7 @@ const ESCENARIOS_NUMERICOS: Array<{ nombre: string; calculo: CalculatedQuote }> 
   { nombre: 'oferta entre piso y objetivo', calculo: buildVerdictQuote(1200) },
   { nombre: 'oferta sobre objetivo', calculo: buildVerdictQuote(2000) },
   { nombre: 'match de tabla (piso y objetivo de TX)', calculo: quoteDe(resolveDrayageQuote({ destinoRaw: 'Houston', tamano: '40', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: 900 })) },
-  { nombre: 'objetivo derivado (TX 45\')', calculo: quoteDe(resolveDrayageQuote({ destinoRaw: 'Houston', tamano: '45', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: null })) },
+  { nombre: 'tabla de FL en 45\'', calculo: quoteDe(resolveDrayageQuote({ destinoRaw: 'Pompano Beach', tamano: '45', millasIdaDeclaradas: null, pagoCamionRpm: null, tarifaOfrecida: null })) },
   { nombre: 'con veredicto por perfil (margen %)', calculo: quoteDe(resolveGenericQuote({ equipment: dryVan, millasIdaDeclaradas: 500, pagoCamionRpm: 2.0, tarifaOfrecida: 1400 })) },
 ];
 

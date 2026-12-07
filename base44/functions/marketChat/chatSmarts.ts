@@ -119,15 +119,17 @@ export function nombreDeEstado(codigo: string): string {
 }
 
 /**
- * QA 4-dic: la fila de una ciudad en la tabla del administrador mide desde el puerto
- * (Miami / Port Everglades). Si las millas de Google Maps del viaje real difieren más
- * del 90% de esas millas de Google (Tampa→Lakeland: 35 mi vs. 238 de tabla), la fila
- * no es este viaje: se usan las millas de Google Maps y, con esa distancia, la tarifa
- * fija de la tabla. Diferencias normales (Doral→Hialeah 10 vs. 13) no cambian nada.
+ * Plan B por si la distancia de la tabla no corresponde al viaje (QA 7-dic). Solo se
+ * usa cuando la ciudad SÍ está en la tabla del administrador: si sus millas y las de
+ * Google Maps difieren más del 85% del número MENOR (y más de 10 mi), la fila no es
+ * este viaje y se usan las millas de Google Maps con la tarifa fija de la tabla para
+ * esa distancia. Ej.: FIT→Miami, tabla 4 mi (medida desde otro puerto) vs. Google 27.
+ * Diferencias normales (Doral→Hialeah 13 vs. 10, POMTOC→Miami 4 vs. 9) no cambian nada.
  */
-export function difiereMasDe90(millasTabla: number | null | undefined, millasGoogle: number | null | undefined): boolean {
+export function difiereDemasiado(millasTabla: number | null | undefined, millasGoogle: number | null | undefined): boolean {
   if (!millasTabla || !millasGoogle || millasTabla <= 0 || millasGoogle <= 0) return false;
-  return Math.abs(millasTabla - millasGoogle) / millasGoogle > 0.9;
+  const dif = Math.abs(millasTabla - millasGoogle);
+  return dif > 10 && dif / Math.min(millasTabla, millasGoogle) > 0.85;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -147,6 +149,45 @@ const TERMINALES: Terminal[] = [
   { nombre: /\bgarden\s+city\b|\bmega\s+rail\b|\bport\s+(of\s+)?savannah\b|\bsavannah\s+port\b/i, ciudades: ['garden city', 'savannah'], mapa: 'Georgia Ports Authority - Garden City Terminal, Savannah, GA' },
   { nombre: /\bm669\b|\bport\s+tampa\s+bay\b/i, ciudades: ['tampa'], mapa: 'Port Tampa Bay, 2999 Guy N Verger Blvd, Tampa, FL 33605' },
 ];
+
+// Nombre fijo de cada terminal, el mismo que piden las reglas del chat. Así el origen
+// o destino no depende de cómo lo interprete la IA ("South Florida Contain" → SFCT,
+// no Garden City). FIT y PET solo en mayúsculas: "fit" y "pet" son palabras comunes.
+const NOMBRE_TERMINAL: Array<[RegExp, string]> = [
+  [/\bSFCT\b|\bsouth\s+florida\s+contain/i, 'Miami SFCT, FL'],
+  [/\bPOMTOC\b/i, 'Miami POMTOC, FL'],
+  [/\bFIT\b|\bfit\s+terminal\b|\bflorida\s+international\s+terminal\b/, 'Fort Lauderdale FIT, FL'],
+  [/\bPET\b|\bPEV\b|\bport\s+everglades\b/, 'Fort Lauderdale PET, FL'],
+  [/\bport\s+everglades\b/i, 'Fort Lauderdale PET, FL'],
+  [/\bm669\b|\bport\s+tampa\s+bay\b/i, 'Tampa M669, FL'],
+  [/\bns\s*rossville\b/i, 'Rossville, TN'],
+  [/\bbnsf\b[^,.]{0,15}\balliance\b|\bt926\b/i, 'Alliance, TX'],
+  [/\bbnsf\b[^,.]{0,15}\bel\s+paso\b|\bs390\b/i, 'El Paso, TX'],
+  [/\bapm\b[^,.]{0,30}\bmobile\b|\bport\s+(of\s+)?mobile\b/i, 'Mobile, AL'],
+  [/\bport\s+nol\b|\bport\s+(of\s+)?new\s+orleans\b/i, 'New Orleans, LA'],
+  [/\bgarden\s+city\b|\bmega\s+rail\b|\bport\s+(of\s+)?savannah\b/i, 'Garden City, GA'],
+];
+// Palabras que separan el origen del destino: "X a Y", "X to Y", "de X hacia Y".
+const CONECTOR = /\s(?:a|to|hacia|hasta|->|→|>)\s/i;
+
+/**
+ * Terminales que el usuario nombró, del lado en que las escribió: antes del conector es
+ * el origen y después el destino. Devuelve el nombre fijo de cada una (o null).
+ */
+export function terminalesDelMensaje(mensaje: unknown): { origen: string | null; destino: string | null } {
+  const msg = typeof mensaje === 'string' ? mensaje : '';
+  const corte = msg.search(CONECTOR);
+  const buscar = (texto: string) => {
+    let mejor: { i: number; nombre: string } | null = null;
+    for (const [re, nombre] of NOMBRE_TERMINAL) {
+      const m = texto.match(re);
+      if (m && m.index != null && (!mejor || m.index < mejor.i)) mejor = { i: m.index, nombre };
+    }
+    return mejor ? mejor.nombre : null;
+  };
+  if (corte < 0) return { origen: buscar(msg), destino: null };
+  return { origen: buscar(msg.slice(0, corte)), destino: buscar(msg.slice(corte)) };
+}
 
 /** Parte de la ciudad de "Rossville, TN" → "rossville". */
 function ciudadDe(lugar: unknown): string {

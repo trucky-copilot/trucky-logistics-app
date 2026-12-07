@@ -168,6 +168,14 @@ export function loadRoutes(estado: Estado): RouteRecord[] {
   return estado === 'FL' ? ROUTES_FL : ROUTES_TX;
 }
 
+/**
+ * QA 7-dic: true si la tabla del administrador de ese estado tiene precios propios
+ * (no aproximados) para ese tamaño de contenedor. Texas hoy solo tiene 20' y 40'.
+ */
+export function tablaTieneTamano(estado: Estado, tamano: Tamano): boolean {
+  return loadRoutes(estado).some((r) => (r.precios || []).some((p) => p.tamano === tamano && !p.derivado && p.objetivo > 0));
+}
+
 export function loadAccessorials(estado: Estado): AccessorialRecord[] {
   const items = estado === 'FL' ? ACCESSORIALS_FL : ACCESSORIALS_TX;
   // Renombrar 'Waiting Time' a 'Detention' para que se muestre así en la UI (según preferencia del usuario)
