@@ -304,3 +304,54 @@ export function detentionDeTabla(items: Array<{ concepto?: string; monto?: strin
   const m = String(it?.monto || '').match(/\$\s*(\d+(?:\.\d+)?)/);
   return m ? Number(m[1]) : null;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QA 7-dic (pruebas de dispatchers)
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Palabras con que el usuario nombra cada cargo. Una tarjeta de cargos solo muestra
+// los que el usuario nombró (antes salía "Detention" en un correo de TONU).
+const PALABRAS_CARGO: Record<string, RegExp> = {
+  'detention': /\b(detention|detenci[oó]n|dtn|waiting\s*time|tiempo\s*de\s*espera|espera)\b/i,
+  'tonu': /\b(tonu|truck\s*order(ed)?\s*not\s*used)\b/i,
+  'layover': /\b(layover|laiover)\b/i,
+  'lumper': /\blumper\b/i,
+  'chassis': /\b(chassis|chasis)\b/i,
+  'pre-pull': /\b(pre[\s_-]?pull|prepull)\b/i,
+  'hazmat': /\b(hazmat|peligros[oa])\b/i,
+  'storage': /\b(storage|almacenaje)\b/i,
+  'extra stop': /\b(extra\s*stop|stop\s*off|parada\s*extra|2\s*stops|two\s*stops)\b/i,
+  'reefer': /\b(reefer|refeer|reffer)\b/i,
+  'overweight': /\b(overweight|sobrepeso)\b/i,
+};
+
+/** ¿El usuario nombró este cargo en su mensaje? Si el cargo no está en la lista, se deja pasar. */
+export function cargoMencionado(mensaje: unknown, cargo: unknown): boolean {
+  const re = PALABRAS_CARGO[String(cargo || '').toLowerCase().trim()];
+  return re ? re.test(String(mensaje || '')) : true;
+}
+
+/** Equipos con los que Trucky no tiene tarifas (box truck, sprinter, hotshot…). */
+export function equipoSinTarifas(texto: unknown): string | null {
+  const m = String(texto || '').match(/\b(box\s*truck|straight\s*truck|sprinter|cargo\s*van|hot\s*shot|hotshot|car\s*hauler|tanker|dump\s*truck)\b/i);
+  return m ? m[1].replace(/\s+/g, ' ').toLowerCase() : null;
+}
+
+/**
+ * Preguntas operativas que traen una ruta pero no piden su tarifa: peso, ejes,
+ * legalidad, horas de servicio, tiempos o planeación ("¿alcanzo Miami-Atlanta-Miami
+ * antes del jueves?", "47k lbs, ¿tri axle?"). Esas se responden, no se cotizan.
+ */
+export function esConsultaOperativa(texto: unknown): boolean {
+  const t = String(texto || '').toLowerCase();
+  const tema = /\b(overweight|weight|lbs|pounds|peso|libras|tri[\s-]?axle|axles?|ejes?|legal|hos|home\s*time|restart|eld|by\s+(mon|tues?|wed|thu|thurs|fri|sat|sun)\w*|antes\s+del?\s+(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)|can\s+i\s+fit|alcanzo|alcanza)\b/.test(t);
+  // Tiene que ser una pregunta sobre eso, no un dato más de una cotización.
+  const pregunta = t.includes('?') || /\b(need|needed|necesito|can\s+i|puedo|legal|alcanzo|alcanza|fit)\b/.test(t);
+  return tema && pregunta;
+}
+
+/** "still worth it?", "¿todavía vale la pena?": pregunta si la MISMA oferta sigue valiendo. */
+export function preguntaSiSigueValiendo(texto: unknown): boolean {
+  const t = String(texto || '').toLowerCase();
+  return /\b(still|todav[ií]a|a[uú]n|sigue)\b[^.?!]{0,25}\b(worth|good|ok|vale|conviene|buena)\b|\bworth\s+it\b|\bvale\s+la\s+pena\b/.test(t);
+}

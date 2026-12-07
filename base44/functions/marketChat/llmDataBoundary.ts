@@ -275,6 +275,8 @@ export function buildKbConstantNumbers(): number[] {
     DEADHEAD_THRESHOLDS.extra_rpm_max,
   );
   numeros.push(MARGIN_THRESHOLD_STRONG, MARGIN_THRESHOLD_ACCEPTABLE);
+  // QA 7-dic: límites de peso federales que la IA puede citar al revisar si una carga es legal.
+  numeros.push(80000, 34000, 20000, 12000);
   const counts = getRouteCounts();
   numeros.push(counts.fl, counts.tx, counts.total);
   return numeros;

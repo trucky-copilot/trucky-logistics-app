@@ -248,3 +248,34 @@ Deno.test('equipo: una ruta escrita sin equipo se pregunta; los seguimientos her
   // La pregunta de rutas ofrece dry van, reefer y flatbed.
   assert(entry.includes('? Tenemos: dry van, reefer y flatbed.`'));
 });
+
+Deno.test('pruebas de dispatchers 7-dic: reglas generales', async () => {
+  const m = await import('../base44/functions/marketChat/chatSmarts.ts');
+  // B6: la tarjeta de cargos solo muestra los que el usuario nombró.
+  assertEquals(m.cargoMencionado('how much tonu should i ask', 'detention'), false);
+  assertEquals(m.cargoMencionado('how much tonu should i ask', 'tonu'), true);
+  assertEquals(m.cargoMencionado('dtn not mentioned on rc', 'detention'), true);
+  // A8: equipos sin tarifas.
+  assertEquals(m.equipoSinTarifas('doral to hialeah 25mi they payin 275 is that ok for a box truck'), 'box truck');
+  assertEquals(m.equipoSinTarifas('miami to tampa dry van'), null);
+  // D5 / H4: preguntas operativas con ruta.
+  assertEquals(m.esConsultaOperativa("overweight 40' 47k lbs cargo, tri axle needed? miami to medley"), true);
+  assertEquals(m.esConsultaOperativa('driver wants home time fri, can i fit miami-atl-miami by thurs'), true);
+  assertEquals(m.esConsultaOperativa('miami to tampa reefer 1500 overweight'), false); // dato de una cotización
+  assertEquals(m.esConsultaOperativa('miami to tampa dry van'), false);
+  // J9: corrección de la misma carga.
+  assertEquals(m.preguntaSiSigueValiendo('wait sorry its reefer not dry and pu is sat not tmrw, still worth it?'), true);
+  assertEquals(m.preguntaSiSigueValiendo('miami to tampa dry van 1500'), false);
+});
+
+Deno.test('pruebas de dispatchers 7-dic: cambios en el chat', () => {
+  const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
+  assert(entry.includes('conFronteraVerificada(pregunta, new Set([1, 2]))'));                    // A7
+  assert(/Number\(raw\.millas_ida\) === Number\(raw\.tarifa_ofrecida\)\) \{\s*raw\.millas_ida = null;/.test(entry)); // A5
+  assert(entry.includes('COMPARACIONES CON LOS COSTOS'));                                          // A3 / C3
+  assert(entry.includes('GLOSARIO DE DRAYAGE'));                                                   // D2 / D6
+  assert(entry.includes('PESOS LEGALES'));                                                         // E5
+  assert(entry.includes('UNA SOLA IDEA'));                                                         // G6
+  assert(entry.includes('const r = await respuestaGeneralDeRespaldo(cappedMessages);'));          // F1
+  assert(entry.includes('Ese cargo no tiene un valor en dólares en la tabla de tarifas.'));       // D3
+});

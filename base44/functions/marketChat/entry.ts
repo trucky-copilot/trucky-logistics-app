@@ -74,7 +74,7 @@ import { mergeTemplates } from '../../shared/emailTemplates.ts';
 import { fillSenderFields, missingSenderFields, senderData } from './senderSignature.ts';
 import { esRutaExplicita, pideNacional } from './routeIntent.ts';
 import { unirRespuestas, subPeticionesValidas } from './multiRequest.ts';
-import { estadosDelMensaje, lugarParaMapa, puertoSinNombre, terminalesDelMensaje, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
+import { cargoMencionado, equipoSinTarifas, esConsultaOperativa, preguntaSiSigueValiendo, estadosDelMensaje, lugarParaMapa, puertoSinNombre, terminalesDelMensaje, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
 import { buscarPlantillaPorNombre, variablesDe, llenarVariables, preguntaPorFaltantes, valorUnicoDelMensaje } from '../../shared/namedTemplates.ts';
 import { findBrokerEmail } from './brokerEmail.ts';
 
@@ -169,7 +169,7 @@ Analiza el ÚLTIMO mensaje del Dispatcher dentro del contexto de la conversació
 - equipo="drayage": asúmelo SOLO si el dispatcher menciona explícitamente "drayage", "contenedor", "chasis" o tamaños como "20", "40", "45". ¡REGLA CRÍTICA: NUNCA asumas drayage solo por leer la palabra "puerto", "port", "terminal" o el nombre de una terminal (ej. Garden City, NS)! Si el usuario no menciona el equipo explícitamente, devuelve obligatoriamente "unknown" a menos que haya una REGLA ESTRICTA al final del prompt.
 - equipo, distinción reefer vs. contenedor: "reefer" es trailer (RPM); un contenedor refrigerado de puerto es "drayage", nunca "reefer".
 - tamano: uno de 20, 40, 45, 20_heavy — SOLO si el dispatcher menciona el tamaño (ej. "20 pies", "45", "mia 40") o si hereda de la cotización anterior; de lo contrario usa "unknown".
-- tarifa_ofrecida: el monto TOTAL en dólares que el broker/shipper ofrece o paga por la carga, aunque lo diga con otras palabras ("got miami to atl 1650", "paying 2200", "they offer 3k", "1800 firm", "275 for the run"). "3k" = 3000. ¡SOLO extráelo si el usuario menciona explícitamente un monto en ESTE mensaje! NO heredes tarifas de cotizaciones anteriores a menos que el usuario pregunte explícitamente por ellas (ej. "¿y con la tarifa que te dije?"). Ante la duda o si es una cotización nueva, pon null.
+- tarifa_ofrecida: el monto TOTAL en dólares que el broker/shipper ofrece o paga por la carga, aunque lo diga con otras palabras ("got miami to atl 1650", "paying 2200", "they offer 3k", "1800 firm", "275 for the run"). "3k" = 3000. ¡SOLO extráelo si el usuario menciona explícitamente un monto en ESTE mensaje! EXCEPCIÓN: si el usuario solo corrige otro dato de la MISMA carga (equipo, fecha, hora) y pregunta si sigue valiendo la pena ("its reefer not dry, still worth it?"), conserva la tarifa ofrecida de esa carga. NO heredes tarifas de cotizaciones anteriores a menos que el usuario pregunte explícitamente por ellas (ej. "¿y con la tarifa que te dije?"). Ante la duda o si es una cotización nueva, pon null.
 - pago_camion: el RPM (dólares por milla) que el dispatcher dice que ÉL le paga al camión/conductor/carrier, SOLO si lo dice explícitamente en este mensaje ("I pay my driver 2.10/mi"). Lo que paga el broker por la carga ("they paying 275") NUNCA es pago_camion; null si no.
 - broker_name: el nombre de la compañía broker. ¡SOLO extráelo si el usuario menciona explícitamente al broker en ESTE mensaje! NO lo heredes de mensajes anteriores. Ante la duda, devuelve "unknown".
 - driver_name: el nombre del conductor o chofer. ¡SOLO extráelo si el usuario lo menciona explícitamente en ESTE mensaje! NO lo heredes de mensajes anteriores. Ante la duda, devuelve "unknown".
@@ -177,6 +177,11 @@ Analiza el ÚLTIMO mensaje del Dispatcher dentro del contexto de la conversació
 - accessorial_query_mode: "price_only" SOLO cuando el usuario pregunta de forma puntual y exclusiva el precio o valor del cargo accesorial (ej: "¿cuánto vale detention?", "cuál es el valor de detention", "how much is detention?"). Si el usuario hace preguntas más amplias, conceptuales o compuestas (ej: "¿qué es detention y cuánto cobro?", "What is detention and how much do I charge?", "cómo funciona y cuánto cuesta", o si hace más de una pregunta), DEBES clasificar intent="general", accessorial_query_mode="none", y responder a TODO de manera completa y natural en respuesta_general.
 - sub_peticiones: si el ÚLTIMO mensaje pide DOS o MÁS cosas independientes (ej. "cotízame Miami a Tampa en dry van y dime qué es detention", "dame el promedio de reefer en Texas y hazme un correo para TQL"), devuelve cada petición reescrita como un mensaje completo e independiente, en el orden en que las pidió (máximo 3). Si pide una sola cosa, o varios lugares para la MISMA consulta de tarifas (ej. "promedio en Florida y Arizona"), devuelve un arreglo vacío.
 - TONO (aplica a respuesta_general): conversa como una persona del equipo de dispatch, cercana y directa; retoma lo que ya se habló en la conversación; si el pedido admite varias lecturas, responde lo que sí puedes y pregunta lo que falta en una frase natural; cuando ayude, ofrece el siguiente paso (ej. armar el correo para el broker). Nunca inventes cifras para sonar más natural.
+- PREGUNTAS OPERATIVAS: si pregunta por peso, ejes, si algo es legal, horas de servicio (HOS), tiempos de viaje, si alcanza a llegar o cómo planear un viaje, usa intent="general" y respóndelo, AUNQUE mencione una ruta (ej. "overweight 47k, ¿tri axle? miami to medley", "¿alcanzo Miami-Atlanta-Miami antes del jueves?"). Eso no es una cotización.
+- COMPARACIONES CON LOS COSTOS (revisa el sentido antes de escribir): siempre CPM < break-even < meta. Una tarifa por milla MENOR que el break-even = pierdes dinero; ENTRE el break-even y la meta = ganas poco; IGUAL o MAYOR que la meta = buena. Ganancia = ingreso − costo: si es positiva NO es pérdida. Nunca digas que un número es mayor que otro si es menor (ej. $2.10 es MENOR que $2.33).
+- UNA SOLA IDEA: no afirmes algo y lo contrario en la misma respuesta (ej. "las tarifas bajan" y "pueden subir"); si depende de algo, dilo así: "normalmente X, salvo que Y".
+- GLOSARIO DE DRAYAGE: per diem = cargo diario de la naviera por tener el contenedor o el chasis FUERA de la terminal más allá de los días libres; lo paga quien causó la demora (normalmente el cliente si el contenedor no está listo). Demurrage = cargo de la terminal por dejar el contenedor DENTRO del puerto más allá de los días libres. Detention = espera del camión en el shipper o receiver. No confundas los tres.
+- PESOS LEGALES (EE. UU., federal): 80,000 lbs brutos; 34,000 lbs por eje tándem; 20,000 lbs por eje simple; alrededor de 12,000 lbs en el eje delantero. Para revisar si una carga es legal, suma la carga y el peso vacío del camión y compáralo con 80,000.
 - RESPONDE LO QUE SE PREGUNTA: contesta exactamente el tema del mensaje. Si pregunta por per diem, habla de per diem (no de detention); si pregunta por lumper, habla de lumper. No agregues tarifas de otros cargos que no pidió. Si no tienes el dato exacto, dilo y explica cómo conseguirlo.
 - BREVEDAD: si el dispatcher pide algo corto ("yes or no", "short", "en una línea", "too long") sobre lo que ya se habló, usa intent="general" y responde en 1 o 2 líneas con la conclusión de la respuesta anterior (sí / no / negocia y a cuánto), sin repetir la tarjeta.
 - SEGURIDAD Y FRAUDE: ante dudas de fraude o verificación, prioriza proteger al dispatcher. Son señales de alerta que debes advertir con claridad: pedir documentos o el carrier packet a un correo gratuito (Gmail, Yahoo, Outlook) en vez del dominio de la empresa; cambios de dirección de recogida o entrega por texto o llamada sin un rate confirmation actualizado; MC nuevo o que no coincide con el nombre; pedir pago o depósito por adelantado; presión de tiempo extrema. Recomienda verificar en FMCSA (SAFER) y llamar al número oficial del broker, no al que viene en el mensaje. Nunca digas que algo de esto "es común" o "normal".
@@ -804,6 +809,25 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     const prompt = buildExtractionPrompt(systemContext, cappedMessages, locale);
     const raw = await perf.time('llm.extract', () => extractWithRetry(base44, prompt));
 
+    // QA 7-dic: cuando hace falta una respuesta en texto y la primera lectura de la IA no
+    // la trajo (cuentas con cargos, peso, horas), se le pide solo la respuesta.
+    const respuestaGeneralDeRespaldo = async (_mensajes: any[]) => {
+      try {
+        const r: any = await perf.time('llm.general', () => base44.asServiceRole.integrations.Core.InvokeLLM({
+          prompt: `${prompt}\n\n=== TAREA ===\nResponde SOLO en respuesta_general la pregunta del último mensaje del Dispatcher, siguiendo las reglas de arriba (TONO, CUENTAS, PREGUNTAS OPERATIVAS, COMPARACIONES, GLOSARIO, PESOS LEGALES). Si haces una cuenta, lista cada operación en pasos_calculo.`,
+          response_json_schema: {
+            type: 'object',
+            properties: {
+              respuesta_general: { type: 'string' },
+              pasos_calculo: EXTRACTION_SCHEMA.properties.pasos_calculo,
+            },
+            required: ['respuesta_general'],
+          },
+        }));
+        return r && typeof r.respuesta_general === 'string' && r.respuesta_general.trim() ? r : null;
+      } catch (_e) { return null; }
+    };
+
     if (!raw) {
       return access.credit?Response.json({error:'No se pudo generar una respuesta.',code:'AI_RESPONSE_UNAVAILABLE'},{status:503,headers:corsHeaders}):Response.json({content:safeFallbackContent(locale)});
     }
@@ -860,9 +884,20 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     // Solo preservar la tarifa ofrecida si el usuario la MENCIONÓ EXPLÍCITAMENTE en este ÚLTIMO mensaje.
     // Esto asegura que si el usuario añade un accesorial ("add pre pull") sin repetir la tarifa,
     // se le muestre la tarjeta con los 3 escenarios (tarjeta de veredicto) en lugar de un solo semáforo.
-    if (raw.tarifa_ofrecida != null && !msgSinComas.includes(raw.tarifa_ofrecida.toString())) {
+    // QA 7-dic: si el usuario corrige otro dato de la MISMA carga y pregunta si sigue
+    // valiendo la pena, se conserva la oferta de la cotización anterior.
+    const ofertaAnterior = [...cappedMessages].slice(0, -1).reverse().find((m: any) => m.role === 'assistant' && m.structuredData?.calculo)?.structuredData?.calculo?.tarifaOfrecida;
+    const nombraOtroLugar = [raw.origen, raw.destino].some((l) => {
+      const ciudad = String(l || '').split(',')[0].trim().toLowerCase();
+      return ciudad.length > 2 && ultimoMsg.toLowerCase().includes(ciudad);
+    });
+    const correccionDeLaMismaCarga = typeof ofertaAnterior === 'number' && ofertaAnterior > 0
+      && !nombraOtroLugar && !/\$\s*\d|\d{3,}/.test(msgSinComas) && preguntaSiSigueValiendo(ultimoMsg);
+    if (raw.tarifa_ofrecida != null && !msgSinComas.includes(raw.tarifa_ofrecida.toString())
+      && !(correccionDeLaMismaCarga && Number(raw.tarifa_ofrecida) === Number(ofertaAnterior))) {
       raw.tarifa_ofrecida = null;
     }
+    if (raw.tarifa_ofrecida == null && correccionDeLaMismaCarga) raw.tarifa_ofrecida = ofertaAnterior;
 
     // INTERCEPTOR EXPLICITO: Si el usuario pide "semáforo", forzamos anular la oferta
     // para que la interfaz renderice los 3 escenarios generales en lugar de evaluar una oferta puntual.
@@ -873,6 +908,11 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
 
     if (raw.millas_ida != null && !msgSinComas.includes(raw.millas_ida.toString())) {
       raw.millas_ida = null; // Descarta las millas inventadas por la IA para que entre Google Maps
+    }
+    // QA 7-dic: un mismo número no puede ser a la vez la oferta y las millas
+    // ("tampa to nashvile 2400 flatbed": 2400 es la oferta).
+    if (raw.millas_ida != null && raw.tarifa_ofrecida != null && Number(raw.millas_ida) === Number(raw.tarifa_ofrecida)) {
+      raw.millas_ida = null;
     }
     // La IA a veces devuelve 0 cuando no sabe las millas: 0 no es un dato del usuario.
     if (typeof raw.millas_ida !== 'number' || !(raw.millas_ida > 0)) raw.millas_ida = null;
@@ -953,7 +993,10 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     // Si menciona una ruta + accesorial → deja que fluya al rate_check normal
     // para que aparezca la tarjeta con el total sumado.
     // ── CONSULTA DE ACCESORIAL ────────────────────────────────────────────────
-    let triggers = Array.isArray(raw.accessorial_triggers) ? [...raw.accessorial_triggers] : [];
+    // QA 7-dic: solo cuentan los cargos que el usuario nombró en su mensaje (antes salía
+    // "Detention" en una pregunta de TONU porque la IA lo agregaba).
+    let triggers = (Array.isArray(raw.accessorial_triggers) ? [...raw.accessorial_triggers] : [])
+      .filter((t: unknown) => cargoMencionado(ultimoMsg, t));
 
     // Detectar si el usuario está preguntando por el valor o si es conceptual
     const esPreguntaPrecio = esPreguntaDePrecioOValor(ultimoMsg);
@@ -981,8 +1024,14 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     // la IA con la cuenta o la explicación. Nunca reemplaza un correo.
     const traeNumerosPropios = extractNumericTokens(normalizarNumerosK(ultimoMsg)).length > 0;
     if (triggers.length > 0 && !raw.origen && !raw.destino && intent !== 'rate_check' && intent !== 'draft_email') {
-      const tieneRespuestaIA = typeof raw.respuesta_general === 'string' && raw.respuesta_general.trim().length > 0;
+      let tieneRespuestaIA = typeof raw.respuesta_general === 'string' && raw.respuesta_general.trim().length > 0;
       const soloPidePrecio = (esPreguntaPrecio || raw.accessorial_query_mode === 'price_only') && !traeNumerosPropios && !esConceptual;
+      // QA 7-dic: "50/hr, 5h20min, how much i bill" es una cuenta: si la IA no trajo la
+      // respuesta, se le pide (en vez de mostrar la tarjeta del cargo).
+      if (!soloPidePrecio && !tieneRespuestaIA && traeNumerosPropios) {
+        const r = await respuestaGeneralDeRespaldo(cappedMessages);
+        if (r) { raw.respuesta_general = r.respuesta_general; raw.pasos_calculo = r.pasos_calculo; tieneRespuestaIA = true; }
+      }
       if (!soloPidePrecio && (tieneRespuestaIA || esConceptual)) {
         // Explicación, pregunta compuesta o cuenta con sus números → responde la IA.
         intent = 'general';
@@ -1032,6 +1081,13 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
             : "";
           const montoTexto = traducirEtiqueta(a.monto, locale);
           lineas.push(`- ${a.concepto}${customFlag}: **${montoTexto}**`);
+        }
+        // QA 7-dic: si la tabla no trae un valor en dólares para ese cargo, se dice y se
+        // sugiere confirmarlo, en vez de dejar la respuesta incompleta.
+        if (uniqueItems.some((a) => !/\$\s*\d/.test(String(a.monto || '')))) {
+          lineas.push(locale === 'en'
+            ? `\nThat fee has no dollar amount in the rate table. Confirm it with your broker or the steamship line before quoting.`
+            : `\nEse cargo no tiene un valor en dólares en la tabla de tarifas. Confírmalo con el broker o la naviera antes de cotizar.`);
         }
       } else {
         if (locale === 'en') {
@@ -1208,14 +1264,33 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
       return Response.json({ content: conFronteraVerificada(buildOffTopicMarkdown(locale), new Set()) });
     }
 
-    if (intent === 'general') {
+    const responderGeneral = (respuesta: unknown, pasos: unknown) => {
       const permitidasGeneral = buildGeneralIntentAllowedNumbers(costConfigValuesShown);
       // Los datos del Perfil personal son reales: el chat puede repetirlos.
       for (const n of extractNumericTokens(perfilPersonalTexto)) permitidasGeneral.add(n);
       const historial = cifrasDelHistorial();
-      const cuentas = verificarPasos(raw.pasos_calculo, [...numerosDelUsuario, ...datosPropios, ...historial, ...extractNumericTokens(perfilPersonalTexto)]);
+      const cuentas = verificarPasos(pasos, [...numerosDelUsuario, ...datosPropios, ...historial, ...extractNumericTokens(perfilPersonalTexto)]);
       for (const n of buildAllowedNumbersSet([...cuentas, ...historial, detentionTabla])) permitidasGeneral.add(n);
-      return Response.json({ content: conFronteraVerificada(buildGeneralMarkdown(raw.respuesta_general, locale), permitidasGeneral) });
+      return Response.json({ content: conFronteraVerificada(buildGeneralMarkdown(respuesta, locale), permitidasGeneral) });
+    };
+
+    // QA 7-dic: equipos con los que Trucky no tiene tarifas (box truck, sprinter…): se
+    // dice claro, sin hacerlos pasar por otro equipo.
+    const equipoNoSoportado = intent === 'rate_check' && !extraerEquipoDeTexto(ultimoMsg) ? equipoSinTarifas(ultimoMsg) : null;
+    if (equipoNoSoportado) {
+      return Response.json({ content: locale === 'en'
+        ? `I don't have rates for ${equipoNoSoportado} loads. I work with dry van, reefer and flatbed (and containers). If it's one of those, tell me and I'll quote it.`
+        : `No tengo tarifas para cargas en ${equipoNoSoportado}. Trabajo con dry van, reefer y flatbed (y contenedores). Si es uno de esos, dímelo y te la cotizo.` });
+    }
+
+    // QA 7-dic: peso, ejes, horas o planeación con una ruta no son una cotización.
+    if (intent === 'rate_check' && esConsultaOperativa(ultimoMsg) && !raw.tarifa_ofrecida) {
+      const r = (typeof raw.respuesta_general === 'string' && raw.respuesta_general.trim()) ? { respuesta_general: raw.respuesta_general, pasos_calculo: raw.pasos_calculo } : await respuestaGeneralDeRespaldo(cappedMessages);
+      if (r?.respuesta_general) return responderGeneral(r.respuesta_general, r.pasos_calculo);
+    }
+
+    if (intent === 'general') {
+      return responderGeneral(raw.respuesta_general, raw.pasos_calculo);
     }
 
     if (intent === 'draft_email') {
@@ -1518,7 +1593,8 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
         `Para recomendarte bien, ¿qué quieres saber?\n1. Cuánto es el RPM si el broker paga **${total} en total**.\n2. Si te está ofreciendo **${rpm} por milla**.\n\nRespóndeme "${total} total" o "${rpm} por milla" y te digo si aceptarla o rechazarla.`,
         `To give you the right call, what do you want to know?\n1. The RPM if the broker pays **${total} total**.\n2. Whether they're offering **${rpm} per mile**.\n\nReply "${total} total" or "${rpm} per mile" and I'll tell you whether to take it or pass.`,
       );
-      return Response.json({ content: conFronteraVerificada(pregunta, new Set()) }, { headers: corsHeaders });
+      // "1." y "2." numeran las opciones: no son cifras inventadas.
+      return Response.json({ content: conFronteraVerificada(pregunta, new Set([1, 2])) }, { headers: corsHeaders });
     }
 
     // QA 4-dic: la tarjeta muestra "Origen → Destino" (antes solo salía el origen).
