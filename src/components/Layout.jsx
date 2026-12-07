@@ -106,6 +106,8 @@ export default function Layout() {
   const isChat = location.pathname.startsWith('/chat');
   // Emails: animación al aparecer, pero sin moverse al pasar el cursor. El chat queda quieto.
   const isEmails = location.pathname.startsWith('/emails');
+  // El efecto de vidrio con luces de fondo es solo para el Dashboard.
+  const isDashboard = location.pathname === '/';
 
   // Clases de un ítem del menú (Figma · Sidebar/Nav Item: Default / Hover / Active).
   const navCls = (active, admin = false) => `
@@ -261,7 +263,7 @@ export default function Layout() {
           <div
             key={location.pathname}
             className={isChat ? 'h-full' : 'min-h-full pagina-entrar'}
-            {...(isChat ? { 'data-sin-animacion': '' } : { 'data-pagina': '', ...(isEmails ? { 'data-sin-hover': '' } : {}) })}
+            {...(isChat ? { 'data-sin-animacion': '' } : { 'data-pagina': '', ...(isEmails ? { 'data-sin-hover': '' } : {}), ...(isDashboard ? { 'data-dashboard': '' } : {}) })}
           >
             <Outlet />
           </div>

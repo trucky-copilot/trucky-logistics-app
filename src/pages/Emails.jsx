@@ -1713,9 +1713,9 @@ export default function Emails() {
                     type="button"
                     onClick={() => setConfirmarCambio(true)}
                     disabled={cambiandoCuenta}
-                    className="px-2.5 py-0.5 rounded-md bg-muted text-[11px] font-semibold text-foreground border border-border hover:bg-muted/70 disabled:opacity-60"
+                    className="px-2.5 py-0.5 rounded-md bg-muted text-[11px] font-semibold text-foreground border border-border hover:bg-muted/70 whitespace-nowrap disabled:opacity-60"
                   >
-                    {cambiandoCuenta ? (isEs ? 'Cambiando…' : 'Switching…') : (isEs ? 'Cambiar cuenta' : 'Switch account')}
+                    {isEs ? 'Cambiar cuenta' : 'Switch account'}
                   </button>
                 )}
               </>
@@ -2605,7 +2605,7 @@ export default function Emails() {
         onConfirm={cambiarCuentaGmail}
         onClose={() => setConfirmarCambio(false)}
         loading={cambiandoCuenta}
-        confirmText={isEs ? 'Cambiar cuenta' : 'Switch account'}
+        confirmText={isEs ? 'Sí, confirmar' : 'Yes, confirm'}
         cancelText={isEs ? 'Cancelar' : 'Cancel'}
       />
     </div>

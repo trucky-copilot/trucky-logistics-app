@@ -88,10 +88,19 @@ test('QA 7-dic: Emails anima al aparecer pero no con el cursor; el chat queda qu
   assert.match(leer('../src/index.css'), /\[data-sin-hover\] \.tarjeta-revelar\.tarjeta-visible:hover \{\s*transform: none;/);
 });
 
-test('QA 7-dic: efecto de vidrio de vuelta en las tarjetas', () => {
+test('QA 7-dic: efecto de vidrio solo en el Dashboard, con luces de fondo', () => {
   const css = leer('../src/index.css');
-  assert.match(css, /html\.dark \.t-surface,[\s\S]*?backdrop-filter: blur\(18px\)/);
-  assert.match(css, /html:not\(\.dark\) \.t-surface,[\s\S]*?backdrop-filter: blur\(16px\)/);
+  assert.match(css, /html\.dark \[data-dashboard\] :is\(\.t-surface, \.t-surface-card\) \{[\s\S]*?backdrop-filter: blur\(20px\)/);
+  assert.match(css, /html\.dark \[data-dashboard\] \{\s*background-image:/);
+  // Fuera del Dashboard no hay vidrio.
+  assert.doesNotMatch(css, /html\.dark \.t-surface,/);
+  assert.match(leer('../src/components/Layout.jsx'), /isDashboard \? \{ 'data-dashboard': '' \}/);
+});
+
+test('QA 7-dic: botón Cambiar cuenta con texto fijo y confirmación "Sí, confirmar"', () => {
+  const emails = leer('../src/pages/Emails.jsx');
+  assert.doesNotMatch(emails, /Cambiando…/);
+  assert.match(emails, /confirmText=\{isEs \? 'Sí, confirmar' : 'Yes, confirm'\}/);
 });
 
 test('QA 7-dic: Emails deja cambiar la cuenta de Gmail (quita la actual y conecta otra)', () => {
