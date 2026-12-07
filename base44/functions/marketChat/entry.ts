@@ -205,7 +205,8 @@ function extraerEquipoDeTexto(text: string): string | null {
   if (/\b(flat[\s_-]?bed|flatber|plataforma)\b/.test(t) || t.includes('flatbed') || t.includes('flatber')) {
     return 'flatbed';
   }
-  if (/\b(reefer|refeer|refrigerado)\b/.test(t) || t.includes('reefer') || t.includes('refeer')) {
+  // QA 7-dic: también con errores de escritura comunes ("reffer", "refer", "rifer").
+  if (/\b(reefer|refeer|reffer|refer|rifer|reefr|refrigerado|refrigerada)\b/.test(t) || t.includes('reefer') || t.includes('refeer') || t.includes('reffer')) {
     return 'reefer';
   }
   if (/\b(dry[\s_-]?van|dryvan|drivan)\b/.test(t) || t.includes('dry van') || t.includes('dryvan')) {
@@ -1049,7 +1050,24 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     console.log(`[entry] Extracted: intent=${intent}, origen=${raw.origen}, destino=${raw.destino}, millas=${raw.millas_ida}`);
 
     const esPreguntaNacional = esPreguntaTarifaNacional(ultimoMsg);
-    const esConsultaPromedio = esConsultaRatePromedio(ultimoMsg);
+    let esConsultaPromedio = esConsultaRatePromedio(ultimoMsg);
+
+    // QA 7-dic: un mensaje corto que sigue una tarifa promedio ("y para reefer?", "y en
+    // flatbed?") es la misma consulta con otro equipo, de los mismos lugares. Antes se
+    // tomaba como una ruta (semáforo de Oklahoma → Arkansas) o se preguntaba de nuevo.
+    let estadosDeLaRespuestaAnterior: string[] = [];
+    let continuaNacional = false;
+    {
+      const respuestaAnterior = String([...cappedMessages].slice(0, -1).reverse().find((m: any) => m.role === 'assistant')?.content || '');
+      const eraPromedio = /tarifas? de referencia|reference rates?/i.test(respuestaAnterior);
+      const esSeguimientoCorto = ultimoMsg.trim().length <= 60 && !/\d/.test(ultimoMsg) && estadosDelMensaje(ultimoMsg).length === 0;
+      if (eraPromedio && esSeguimientoCorto && !esPreguntaNacional) {
+        esConsultaPromedio = true;
+        intent = 'rate_check';
+        continuaNacional = /\((Nacional|National)\)/i.test(respuestaAnterior);
+        estadosDeLaRespuestaAnterior = continuaNacional ? [] : estadosDelMensaje(respuestaAnterior);
+      }
+    }
 
     // E3/E4 (plan 3-dic): dos lugares sin conector entre ellos NO son una ruta
     // ("tarifa promedio en Florida y Arizona"): se responde la referencia de cada uno
@@ -1081,7 +1099,14 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
 
     // QA 7-dic: en una tarifa promedio, mandan los estados que el usuario nombró en este
     // mensaje, no los de mensajes anteriores.
-    const estadosPedidos = esConsultaPromedio && !esPreguntaNacional ? estadosDelMensaje(ultimoMsg) : [];
+    const estadosDelMensajeActual = esConsultaPromedio && !esPreguntaNacional ? estadosDelMensaje(ultimoMsg) : [];
+    const estadosPedidos = estadosDelMensajeActual.length > 0 ? estadosDelMensajeActual : estadosDeLaRespuestaAnterior;
+    if (continuaNacional) {
+      lugaresSueltos = null;
+      raw.origen = null;
+      raw.destino = 'US';
+      raw.millas_ida = null;
+    }
     if (estadosPedidos.length > 0) {
       intent = 'rate_check';
       const lugares = estadosPedidos.map((c) => `${nombreDeEstado(c)}, ${c}`);
@@ -1554,14 +1579,15 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
             ? lugaresSueltos.map(nombreLugar).join(yLetra)
             : (raw.destino === 'US' ? (locale === 'en' ? 'the US' : 'Estados Unidos') : nombreLugar(raw.origen));
           content = lugares
-            ? L(`Disculpa, ¿quieres saber la tarifa promedio de **${lugares}**? Para dártela necesito el equipo: dry van, reefer o flatbed.`,
-                `Sorry, do you want the average rate for **${lugares}**? I need the equipment for that: dry van, reefer or flatbed.`)
-            : L('Disculpa, ¿de qué equipo quieres la tarifa promedio? Dry van, reefer o flatbed.', 'Sorry, which equipment do you want the average rate for? Dry van, reefer or flatbed.');
+            ? L(`Disculpa, para darte la tarifa de **${lugares}** necesito el equipo. Tenemos: dry van, reefer y flatbed.`,
+                `Sorry, to give you the rate for **${lugares}** I need the equipment. We have: dry van, reefer and flatbed.`)
+            : L('Disculpa, para darte la tarifa necesito el equipo. Tenemos: dry van, reefer y flatbed.', 'Sorry, to give you the rate I need the equipment. We have: dry van, reefer and flatbed.');
         } else {
           const ruta = raw.origen && raw.destino ? `${nombreLugar(raw.origen)} a ${nombreLugar(raw.destino)}` : '';
           const rutaEn = raw.origen && raw.destino ? `${nombreLugar(raw.origen)} to ${nombreLugar(raw.destino)}` : '';
-          content = L(`¿De qué equipo es la carga${ruta ? ` de **${ruta}**` : ''}? Dry van, reefer, flatbed, step deck, drayage o power only.`,
-            `What equipment is the load${rutaEn ? ` from **${rutaEn}**` : ''}? Dry van, reefer, flatbed, step deck, drayage or power only.`);
+          // QA 7-dic: en rutas solo se ofrecen dry van, reefer y flatbed.
+          content = L(`¿De qué equipo es la carga${ruta ? ` de **${ruta}**` : ''}? Tenemos: dry van, reefer y flatbed.`,
+            `What equipment is the load${rutaEn ? ` from **${rutaEn}**` : ''}? We have: dry van, reefer and flatbed.`);
         }
       } else if (resolvedEquipment.status === 'ask') {
         content = buildEquipmentQuestionMarkdown(resolvedEquipment.reason, locale);
@@ -1598,15 +1624,12 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
             lineas.push(en ? `- **${nombre}**: $${o.rpm.toFixed(2)} per mile` : `- **${nombre}**: $${o.rpm.toFixed(2)} por milla`);
           }
         }
-        const [a, b] = lugaresSueltos.map((l) => String(l).split(',')[0].trim());
         if (lineas.length === 0) {
           content = buildMissingDataMarkdown(locale);
         } else {
           const titulo = en ? `📍 **Reference rates${equipName ? ` · ${equipName}` : ''}**` : `📍 **Tarifas de referencia${equipName ? ` · ${equipName}` : ''}**`;
-          const pregunta = en
-            ? `Is that what you needed, or do you also want me to quote the lane from ${a} to ${b}?${incluirNacional ? '' : ' I can also give you the national average.'}`
-            : `¿Era eso lo que buscabas, o también quieres que te cotice la ruta de ${a} a ${b}?${incluirNacional ? '' : ' También puedo darte el promedio nacional.'}`;
-          content = [titulo, ...lineas, '', pregunta].join('\n');
+          // QA 7-dic: solo las tarifas. Las preguntas quedan para cuando falta información.
+          content = [titulo, ...lineas].join('\n');
         }
       } else {
         const outcome = resolveGenericQuote({

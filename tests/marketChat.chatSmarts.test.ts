@@ -219,6 +219,20 @@ Deno.test('equipo: herencia inteligente (decide la IA, el código solo revisa) y
   // Ya no hay herencia fija por condiciones.
   assert(!entry.includes('function extraerEquipoDelHistorial'));
   // Pregunta natural con el lugar.
-  assert(entry.includes('Disculpa, ¿quieres saber la tarifa promedio de **${lugares}**?'));
+  assert(entry.includes('Disculpa, para darte la tarifa de **${lugares}** necesito el equipo. Tenemos: dry van, reefer y flatbed.'));
   assert(/!promedioConEstados \? subPeticionesValidas/.test(entry));
+});
+
+Deno.test('tarifa promedio: "y en flatbed?" sigue la consulta anterior (no es una ruta) y solo se muestran las tarifas', () => {
+  const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
+  // Seguimiento corto de una tarifa de referencia: misma consulta, mismos lugares.
+  assert(/const eraPromedio = \/tarifas\? de referencia\|reference rates\?\/i\.test\(respuestaAnterior\);/.test(entry));
+  assert(entry.includes('estadosDelMensajeActual.length > 0 ? estadosDelMensajeActual : estadosDeLaRespuestaAnterior'));
+  // Ya no se agrega la frase de plantilla después de las tarifas.
+  assert(!entry.includes('¿Era eso lo que buscabas'));
+  // En rutas la pregunta ofrece solo dry van, reefer y flatbed.
+  assert(entry.includes('? Tenemos: dry van, reefer y flatbed.`'));
+  assert(!entry.includes('step deck, drayage o power only.`'));
+  // "reffer" se entiende como reefer.
+  assert(entry.includes('reefer|refeer|reffer|refer|rifer'));
 });
