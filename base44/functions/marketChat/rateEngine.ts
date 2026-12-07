@@ -2073,6 +2073,10 @@ export const EXTRACTION_SCHEMA = {
       type: 'string',
       enum: ['20', '40', '45', '20_heavy', 'unknown'],
     },
+    equipo_heredado: {
+      type: 'boolean',
+      description: "QA 7-dic: true si el usuario NO dijo el equipo en este mensaje y lo tomaste de un mensaje anterior DEL USUARIO porque este mensaje continúa el mismo tema. false si lo dijo en este mensaje, o si es una consulta nueva (entonces equipo='unknown').",
+    },
     tarifa_ofrecida: { type: 'number', description: "La tarifa total ofrecida por el broker. Si el usuario hace una pregunta de seguimiento (ej. 'cómo quedaría con pre-pull' o 'con esta tarjeta'), DEBES heredar la tarifa ofrecida del historial si existía. IMPORTANTE: Si el usuario usa la palabra 'semáforo' (ej. 'muéstrame el semáforo con hazmat'), DEBES devolver null para descartar la tarifa, ya que quiere ver los 3 escenarios generales." },
     pago_camion: { type: 'number', description: "El pago por milla que el dispatcher dice que ÉL le paga al camión/conductor, solo si lo dice en este mensaje. Lo que paga el broker por la carga nunca es pago_camion. null si no." },
     accessorial_triggers: {

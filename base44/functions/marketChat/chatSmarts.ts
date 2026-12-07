@@ -114,6 +114,28 @@ export function rutaEntreEstados(texto: unknown): [string, string] | null {
   return null;
 }
 
+/**
+ * QA 7-dic: estados que el usuario nombró en su mensaje, en orden y sin repetir
+ * ("tarifa promedio de AL dryvan" → ['AL']; "Florida y GA" → ['FL', 'GA']).
+ * Nombres completos en cualquier forma; códigos de 2 letras que también son palabras
+ * comunes ("al", "la", "de", "va", "in", "ok"…) solo cuentan en mayúsculas.
+ * "Florida City" o "Virginia Beach" son ciudades, no estados.
+ */
+export function estadosDelMensaje(texto: unknown): string[] {
+  if (typeof texto !== 'string') return [];
+  const nombres = [...Object.values(ESTADOS), ...Object.keys(ESTADOS)].map((n) => n.toLowerCase().replace(/ /g, '\\s+'));
+  const re = new RegExp(`(?<![a-záéíóúñ])(${nombres.join('|')})(?![a-záéíóúñ])(?!\\s+(?:city|beach|springs|falls)\\b)`, 'gi');
+  const salida: string[] = [];
+  for (const m of texto.matchAll(re)) {
+    const crudo = m[1];
+    const c = codigoDeEstado(crudo.replace(/\s+/g, ' '));
+    if (!c) continue;
+    if (crudo.length === 2 && CODIGOS_AMBIGUOS.has(c) && crudo !== crudo.toUpperCase()) continue;
+    if (!salida.includes(c)) salida.push(c);
+  }
+  return salida;
+}
+
 export function nombreDeEstado(codigo: string): string {
   return ESTADOS[codigo] || codigo;
 }

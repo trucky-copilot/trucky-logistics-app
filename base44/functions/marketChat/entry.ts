@@ -74,7 +74,7 @@ import { mergeTemplates } from '../../shared/emailTemplates.ts';
 import { fillSenderFields, missingSenderFields, senderData } from './senderSignature.ts';
 import { esRutaExplicita, pideNacional } from './routeIntent.ts';
 import { unirRespuestas, subPeticionesValidas } from './multiRequest.ts';
-import { lugarParaMapa, puertoSinNombre, terminalesDelMensaje, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
+import { estadosDelMensaje, lugarParaMapa, puertoSinNombre, terminalesDelMensaje, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
 import { buscarPlantillaPorNombre, variablesDe, llenarVariables, preguntaPorFaltantes, valorUnicoDelMensaje } from '../../shared/namedTemplates.ts';
 import { findBrokerEmail } from './brokerEmail.ts';
 
@@ -165,7 +165,7 @@ Analiza el ÚLTIMO mensaje del Dispatcher dentro del contexto de la conversació
 - Ejemplos que SÍ son general aunque suenen genéricos: "¿cuánto está el diésel?" · "¿qué es TWIC?" · "¿qué es un chasis?" · "¿cuánto es 15% de una carga de $2,400?" (tiene referente de freight).
 - origen/destino: Extrae la ciudad. REGLA CRÍTICA Y OBLIGATORIA: Adjunta SIEMPRE la abreviatura del estado de 2 letras al final, separada por una coma (ej. "Rincon, GA", "Atlanta, GA", "Tampa, FL"). Si el usuario proporciona un código postal (zip code), MANTENLO en la ciudad extraída antes del estado (ej. "Miami 33186, FL"). Si el usuario omite el estado o lo escribe mal, DEBES inferir el estado correcto y agregarlo. Si el usuario envía un mensaje corto continuando una cotización anterior, copia exactamente origen y destino del historial. REGLA DE TERMINALES: Si el usuario menciona "NS Rossville", extrae EXACTAMENTE "Rossville, TN" (nunca GA). Si menciona "UP", "UP RAIL" o "Union Pacific", DEBES extraer EXACTAMENTE "Dallas UP, TX". Si menciona "O083", extrae "Atlanta O083, GA". Si menciona "BNSF", extrae "Atlanta BNSF, GA". Si menciona "h572", extrae "Chicago h572, IL". Si menciona "mega rail", "garden city", o la palabra "Port" o "Puerto" sola y el otro punto está en Georgia (GA), extrae EXACTAMENTE "Garden City, GA", INCLUSO si el usuario añade la palabra "Savannah" (ej. si dice "Garden City Terminal Savannah", igual extrae "Garden City, GA"). Para terminales de Florida: si menciona "FIT" o "PET" extrae "Fort Lauderdale FIT, FL" o "Fort Lauderdale PET, FL" respectivamente. Para otras terminales de FL ("MIA", "PEV", "POMTOC", "SFCT", "Port Everglades", "M669", "Port Tampa Bay"), mantén el nombre EXACTO de la terminal que el usuario haya escrito junto a la ciudad correcta (ej. si el usuario escribe "PEV" debes extraer "Miami PEV, FL", si escribe "POMTOC" extrae "Miami POMTOC, FL", si escribe "M669" extrae "Tampa M669, FL"). En general, si se menciona una terminal (puerto, NS, rieles), asocia el estado correctamente según el contexto y no lo confundas con otra ciudad del mismo nombre. NO uses la palabra "Unknown". NO incluyas tamaños.
 - es_redondo: true por defecto; usa false solo si el dispatcher dice explícitamente "solo ida" o "one way".
-- equipo: uno de dry_van, reefer, flatbed, step_deck, drayage, power_only. Si es continuación de cotización, usa el del historial. REGLA DE ORO: Si el usuario menciona EXPLÍCITAMENTE "dryvan", "dry van", "drivan", "reefer", "flatbed", etc., ese equipo tiene PRIORIDAD ABSOLUTA (asigna "dry_van" para "drivan" o "dry van"). NUNCA lo cambies a drayage ni pidas tamaño de contenedor, incluso si el usuario menciona un puerto.
+- equipo: uno de dry_van, reefer, flatbed, step_deck, drayage, power_only. HERENCIA INTELIGENTE: si el usuario no dice el equipo en este mensaje, decide según el contexto. Heredalo SOLO si este mensaje continúa el mismo tema de un mensaje anterior DEL DISPATCHER donde lo dijo (ej. "promedio dry van en Florida" → "¿y en Texas?"; "Miami a Tampa reefer 1500" → "¿y si le sumo hazmat?"), y marca equipo_heredado=true. Si es una consulta nueva o de otro tipo (ej. después de cotizar un contenedor pregunta "tarifa promedio de AL"), devuelve "unknown" y el sistema le preguntará. NUNCA tomes el equipo de las preguntas u opciones que escribió TruckyAI (ej. "¿dry van, reefer, flatbed…?"). REGLA DE ORO: Si el usuario menciona EXPLÍCITAMENTE "dryvan", "dry van", "drivan", "reefer", "flatbed", etc., ese equipo tiene PRIORIDAD ABSOLUTA (asigna "dry_van" para "drivan" o "dry van"). NUNCA lo cambies a drayage ni pidas tamaño de contenedor, incluso si el usuario menciona un puerto.
 - equipo="drayage": asúmelo SOLO si el dispatcher menciona explícitamente "drayage", "contenedor", "chasis" o tamaños como "20", "40", "45". ¡REGLA CRÍTICA: NUNCA asumas drayage solo por leer la palabra "puerto", "port", "terminal" o el nombre de una terminal (ej. Garden City, NS)! Si el usuario no menciona el equipo explícitamente, devuelve obligatoriamente "unknown" a menos que haya una REGLA ESTRICTA al final del prompt.
 - equipo, distinción reefer vs. contenedor: "reefer" es trailer (RPM); un contenedor refrigerado de puerto es "drayage", nunca "reefer".
 - tamano: uno de 20, 40, 45, 20_heavy — SOLO si el dispatcher menciona el tamaño (ej. "20 pies", "45", "mia 40") o si hereda de la cotización anterior; de lo contrario usa "unknown".
@@ -247,34 +247,7 @@ function esConsultaRatePromedio(texto: string): boolean {
   return false;
 }
 
-function extraerEquipoDeConsultaPromedio(messages: any[]): string | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i];
-    const text = (msg?.content || '').toLowerCase();
 
-    // 1. Mensajes previos del asistente que respondieron con una Tarifa de Referencia / Promedio
-    if (msg?.role === 'assistant' && (text.includes('tarifa de referencia') || text.includes('reference rate'))) {
-      const eq = extraerEquipoDeTexto(text);
-      if (eq) return eq;
-    }
-
-    // 2. Mensajes previos del usuario que fueron consultas de rate promedio (excluyendo cotizaciones de rutas con " a ")
-    if (msg?.role === 'user' && esConsultaRatePromedio(text) && !text.includes(' a ')) {
-      const eq = extraerEquipoDeTexto(text);
-      if (eq) return eq;
-    }
-  }
-  return null;
-}
-
-function extraerEquipoDelHistorial(messages: any[]): string | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const text = (messages[i]?.content || '').toLowerCase();
-    const eq = extraerEquipoDeTexto(text);
-    if (eq) return eq;
-  }
-  return null;
-}
 
 function extraerAccesorialDeTexto(text: string): string | null {
   if (typeof text !== 'string') return null;
@@ -834,7 +807,12 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
       return access.credit?Response.json({error:'No se pudo generar una respuesta.',code:'AI_RESPONSE_UNAVAILABLE'},{status:503,headers:corsHeaders}):Response.json({content:safeFallbackContent(locale)});
     }
 
-    const subPeticiones = permitirDivision ? subPeticionesValidas(raw.sub_peticiones) : [];
+    // QA 7-dic: una tarifa promedio que nombra estados ("AL dryvan", "Florida y GA") se
+    // responde de una vez con esos estados; no se divide (la IA completaba estados de
+    // mensajes anteriores).
+    const msgParaDividir = ultimoMensajeDelDispatcher(cappedMessages);
+    const promedioConEstados = esConsultaRatePromedio(msgParaDividir) && estadosDelMensaje(msgParaDividir).length > 0;
+    const subPeticiones = permitirDivision && !promedioConEstados ? subPeticionesValidas(raw.sub_peticiones) : [];
     if (subPeticiones.length > 1) {
       const historialPrevio = cappedMessages.slice(0, -1);
       const partes: any[] = [];
@@ -1101,6 +1079,18 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
       raw.millas_ida = null;
     }
 
+    // QA 7-dic: en una tarifa promedio, mandan los estados que el usuario nombró en este
+    // mensaje, no los de mensajes anteriores.
+    const estadosPedidos = esConsultaPromedio && !esPreguntaNacional ? estadosDelMensaje(ultimoMsg) : [];
+    if (estadosPedidos.length > 0) {
+      intent = 'rate_check';
+      const lugares = estadosPedidos.map((c) => `${nombreDeEstado(c)}, ${c}`);
+      if (lugares.length === 1) { raw.origen = lugares[0]; lugaresSueltos = null; }
+      else { lugaresSueltos = lugares; raw.origen = lugares[0]; }
+      raw.destino = null;
+      raw.millas_ida = null;
+    }
+
     if (esPreguntaNacional && !lugaresSueltos) {
       intent = 'rate_check';
       raw.origen = null;
@@ -1111,29 +1101,20 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
       raw.millas_ida = null;
     }
 
+    // QA 7-dic: herencia inteligente del equipo. La IA lee la conversación y decide si
+    // este mensaje continúa el tema anterior (hereda) o es una consulta nueva ("unknown",
+    // y se pregunta). El código no decide: solo revisa que el equipo heredado lo haya
+    // escrito el usuario (no las opciones de una pregunta de Trucky) y que en una tarifa
+    // promedio no sea contenedor, porque el reporte de mercado no tiene ese promedio.
+    if (raw.equipo) raw.equipo = String(raw.equipo).toLowerCase().trim().replace(/[\s-]+/g, '_');
     const equipoEnUltimoMensaje = extraerEquipoDeTexto(ultimoMsg);
     if (equipoEnUltimoMensaje) {
       raw.equipo = equipoEnUltimoMensaje;
-    } else if (esConsultaPromedio) {
-      // En consultas sobre rates promedios o nacionales sin equipo explícito,
-      // heredamos preferentemente el equipo de la consulta previa sobre rates promedios (no de las rutas)
-      const equipoConsultaPromedio = extraerEquipoDeConsultaPromedio(cappedMessages);
-      if (equipoConsultaPromedio) {
-        raw.equipo = equipoConsultaPromedio;
-      } else if (!raw.equipo || raw.equipo === 'unknown') {
-        const inherited = extraerEquipoDelHistorial(cappedMessages);
-        if (inherited) raw.equipo = inherited;
-      }
-    } else if (!raw.equipo || raw.equipo === 'unknown') {
-      const inheritedEquipment = extraerEquipoDelHistorial(cappedMessages);
-      if (inheritedEquipment) {
-        raw.equipo = inheritedEquipment;
-      }
-    }
-
-    // Normalizar texto por si el LLM extrajo "Dry Van" en lugar de "dry_van"
-    if (raw.equipo) {
-      raw.equipo = raw.equipo.toLowerCase().replace(' ', '_');
+    } else if (raw.equipo && raw.equipo !== 'unknown') {
+      const dichoPorElUsuario = cappedMessages.some((m: any) =>
+        m.role === 'user' && extraerEquipoDeTexto(String(m.content || '').toLowerCase()) === raw.equipo);
+      if (!dichoPorElUsuario) raw.equipo = 'unknown';
+      else if (esConsultaPromedio && raw.equipo === 'drayage') raw.equipo = 'unknown';
     }
 
 
@@ -1564,7 +1545,25 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
       // Las cuentas que no dependen del equipo (RPM real, mínimo para una meta, revisar
       // una división) no llegan aquí: las responde la IA con la cuenta verificada.
       const resolvedEquipment = resolveEquipment(raw.equipo);
-      if (resolvedEquipment.status === 'ask') {
+      if (resolvedEquipment.status === 'ask' && resolvedEquipment.reason === 'missing') {
+        // QA 7-dic: la pregunta dice qué se está consultando, como lo haría una persona.
+        const nombreLugar = (l: unknown) => String(l || '').split(',')[0].trim();
+        const yLetra = locale === 'en' ? ' and ' : ' y ';
+        if (esConsultaPromedio || lugaresSueltos) {
+          const lugares = lugaresSueltos
+            ? lugaresSueltos.map(nombreLugar).join(yLetra)
+            : (raw.destino === 'US' ? (locale === 'en' ? 'the US' : 'Estados Unidos') : nombreLugar(raw.origen));
+          content = lugares
+            ? L(`Disculpa, ¿quieres saber la tarifa promedio de **${lugares}**? Para dártela necesito el equipo: dry van, reefer o flatbed.`,
+                `Sorry, do you want the average rate for **${lugares}**? I need the equipment for that: dry van, reefer or flatbed.`)
+            : L('Disculpa, ¿de qué equipo quieres la tarifa promedio? Dry van, reefer o flatbed.', 'Sorry, which equipment do you want the average rate for? Dry van, reefer or flatbed.');
+        } else {
+          const ruta = raw.origen && raw.destino ? `${nombreLugar(raw.origen)} a ${nombreLugar(raw.destino)}` : '';
+          const rutaEn = raw.origen && raw.destino ? `${nombreLugar(raw.origen)} to ${nombreLugar(raw.destino)}` : '';
+          content = L(`¿De qué equipo es la carga${ruta ? ` de **${ruta}**` : ''}? Dry van, reefer, flatbed, step deck, drayage o power only.`,
+            `What equipment is the load${rutaEn ? ` from **${rutaEn}**` : ''}? Dry van, reefer, flatbed, step deck, drayage or power only.`);
+        }
+      } else if (resolvedEquipment.status === 'ask') {
         content = buildEquipmentQuestionMarkdown(resolvedEquipment.reason, locale);
       } else if (lugaresSueltos) {
         // E3/E4/E8: referencia de cada lugar (y la nacional si la pidió) + una pregunta natural.

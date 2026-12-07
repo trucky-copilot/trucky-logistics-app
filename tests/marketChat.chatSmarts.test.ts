@@ -194,3 +194,31 @@ Deno.test('terminales: Google Maps mide desde la terminal que nombró el usuario
   assertEquals(lugarParaMapa('Mobile, AL', 'atlanta to mobile al dry van'), 'Mobile, AL');
   assertEquals(lugarParaMapa('Norman, OK', 'BNSF - Alliance T926 a Norman Oklahoma'), 'Norman, OK');
 });
+
+Deno.test('tarifa promedio: mandan los estados que el usuario nombró en su mensaje', async () => {
+  const { estadosDelMensaje } = await import('../base44/functions/marketChat/chatSmarts.ts');
+  assertEquals(estadosDelMensaje('tarifa promedio de AL'), ['AL']);
+  assertEquals(estadosDelMensaje('tarifa promedio de AL dryvan'), ['AL']);
+  assertEquals(estadosDelMensaje('Tarifa promedio de Florida y GA'), ['FL', 'GA']);
+  assertEquals(estadosDelMensaje('average reefer rate in texas and new mexico'), ['TX', 'NM']);
+  // "al", "la", "de", "va" en minúscula son palabras del español, no estados.
+  assertEquals(estadosDelMensaje('dame la tarifa promedio al dia de hoy, va?'), []);
+  // Ciudades con nombre de estado no son el estado.
+  assertEquals(estadosDelMensaje('Florida City to Virginia Beach'), []);
+});
+
+Deno.test('equipo: herencia inteligente (decide la IA, el código solo revisa) y pregunta natural', () => {
+  const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
+  // La IA decide según el contexto; nunca de las opciones de una pregunta de TruckyAI.
+  assert(entry.includes('HERENCIA INTELIGENTE'));
+  assert(entry.includes('NUNCA tomes el equipo de las preguntas u opciones que escribió TruckyAI'));
+  // El código solo acepta un equipo heredado si lo escribió el usuario.
+  assert(/m\.role === 'user' && extraerEquipoDeTexto\(String\(m\.content \|\| ''\)\.toLowerCase\(\)\) === raw\.equipo\);\s*if \(!dichoPorElUsuario\) raw\.equipo = 'unknown';/.test(entry));
+  // En tarifas promedio no hay contenedor.
+  assert(entry.includes("else if (esConsultaPromedio && raw.equipo === 'drayage') raw.equipo = 'unknown';"));
+  // Ya no hay herencia fija por condiciones.
+  assert(!entry.includes('function extraerEquipoDelHistorial'));
+  // Pregunta natural con el lugar.
+  assert(entry.includes('Disculpa, ¿quieres saber la tarifa promedio de **${lugares}**?'));
+  assert(/!promedioConEstados \? subPeticionesValidas/.test(entry));
+});
