@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { limpiarAvisosDe } from '@/lib/notificationCleanup';
 import { base44 } from '@/api/base44Client';
 import { Truck, Plus, X, Pencil, Trash2, Loader2, UserCheck, ChevronDown } from 'lucide-react';
 import StatusBadge from '@/components/StatusBadge';
@@ -221,6 +222,7 @@ export default function Fleet() {
     try {
       setDeleteLoading(true);
       await base44.entities.Truck.delete(deleteTruck.id);
+      await limpiarAvisosDe('Truck', deleteTruck.id);
       const key = `profile_trucks_${orgId}_${activeProfileId}`;
       const current = getProfileIds('trucks') || [];
       localStorage.setItem(key, JSON.stringify(current.filter(id => id !== deleteTruck.id)));

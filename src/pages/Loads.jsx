@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { limpiarAvisosDe } from '@/lib/notificationCleanup';
 import { base44 } from '@/api/base44Client';
 import { Plus, Package, Trash2, Pencil, UserCheck, Download, Archive, FileText } from 'lucide-react';
 import StatusBadge from '@/components/StatusBadge';
@@ -112,6 +113,7 @@ export default function Loads() {
     try {
       setDeleteLoading(true);
       await base44.entities.Load.delete(deleteLoad.id);
+      await limpiarAvisosDe('Load', deleteLoad.id);
       const key = `profile_loads_${orgId}_${activeProfileId}`;
       const current = getProfileLoadIds() || [];
       localStorage.setItem(key, JSON.stringify(current.filter(id => id !== deleteLoad.id)));

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { limpiarAvisosDe } from '@/lib/notificationCleanup';
 import { base44 } from '@/api/base44Client';
 import { Users, Plus, X, Pencil, Trash2, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import StatusBadge from '@/components/StatusBadge';
@@ -197,6 +198,7 @@ export default function Drivers() {
     try {
       setDeleteLoading(true);
       await base44.entities.Driver.delete(deleteDriver.id);
+      await limpiarAvisosDe('Driver', deleteDriver.id);
       const key = `profile_drivers_${orgId}_${activeProfileId}`;
       const current = getProfileDriverIds() || [];
       localStorage.setItem(key, JSON.stringify(current.filter(id => id !== deleteDriver.id)));

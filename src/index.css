@@ -204,7 +204,9 @@ html.reduce-motion .tarjeta-revelar {
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: none; }
 }
-.pagina-entrar { animation: trucky-pagina-entrar 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* QA 7-dic: "backwards" = solo aplica al entrar. Con "both" la animación quedaba puesta
+   y las ventanas emergentes (Nueva carga, etc.) quedaban encerradas en el módulo. */
+.pagina-entrar { animation: trucky-pagina-entrar 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 
 /* ── C1 (plan 3-dic): cambio de tema en círculo desde el botón (View Transitions) ── */
 ::view-transition-old(root),

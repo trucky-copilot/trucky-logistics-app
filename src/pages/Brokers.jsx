@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { limpiarAvisosDe } from '@/lib/notificationCleanup';
 import { base44 } from '@/api/base44Client';
 import { Building2, Plus, X, Pencil, Trash2, Loader2 } from 'lucide-react';
 import StatusBadge from '@/components/StatusBadge';
@@ -163,6 +164,7 @@ export default function Brokers() {
     try {
       setDeleteLoading(true);
       await base44.entities.Broker.delete(deleteBroker.id);
+      await limpiarAvisosDe('Broker', deleteBroker.id);
       const key = `profile_brokers_${orgId}_${activeProfileId}`;
       const current = getProfileBrokerIds() || [];
       localStorage.setItem(key, JSON.stringify(current.filter(id => id !== deleteBroker.id)));

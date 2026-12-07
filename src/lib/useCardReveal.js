@@ -31,6 +31,8 @@ export function useCardReveal(contenedorRef) {
 
     const marcar = (el, tipo) => {
       if (el.dataset.revelada || el.closest('[data-sin-animacion]')) return;
+      // Las ventanas emergentes (fijas a la pantalla) no se animan.
+      if (getComputedStyle(el).position === 'fixed') return;
       el.dataset.revelada = '1';
       if (tipo !== 'tarjeta') el.classList.add(tipo === 'fila' ? 'tarjeta-fila' : 'tarjeta-bloque');
       // Retraso según su posición entre hermanos (máximo 6 escalones).

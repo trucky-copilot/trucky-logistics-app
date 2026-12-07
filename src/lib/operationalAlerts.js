@@ -420,6 +420,9 @@ export function getOperationalAlerts({
     if (notif.referencia_tipo === 'Truck' || notif.referencia_tipo === 'Driver') {
       return;
     }
+    // QA 7-dic: un aviso de una carga o un broker que ya se borró no se muestra.
+    if (notif.referencia_id && notif.referencia_tipo === 'Load' && !loads.some((l) => l.id === notif.referencia_id)) return;
+    if (notif.referencia_id && notif.referencia_tipo === 'Broker' && !brokers.some((b) => b.id === notif.referencia_id)) return;
 
     const titleLower = (notif.titulo || '').toLowerCase();
     const msgLower = (notif.mensaje || '').toLowerCase();

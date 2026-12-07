@@ -220,6 +220,19 @@ export default function Notifications() {
 
   useEffect(() => { loadData(); }, [orgId, activeProfileId, locale]);
 
+  // QA 7-dic: se actualiza sola cuando se borra o cambia algo (aquí o en otra pestaña),
+  // igual que la campana.
+  useEffect(() => {
+    const recargar = () => loadData();
+    const onStorage = (e) => { if (e.key === 'trucky-notifs-ping') loadData(); };
+    window.addEventListener('notifications-updated', recargar);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener('notifications-updated', recargar);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [orgId, activeProfileId, locale]);
+
   const handleSave = async (data) => {
     if (isSavingRef.current) return;
     isSavingRef.current = true;
