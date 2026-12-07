@@ -8,7 +8,10 @@ const leer = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\
 
 test('la animación de entrada no se queda puesta (las ventanas cubren toda la pantalla)', () => {
   assert.match(leer('../src/index.css'), /\.pagina-entrar \{ animation: trucky-pagina-entrar [^;]*backwards; \}/);
-  assert.match(leer('../src/lib/useCardReveal.js'), /getComputedStyle\(el\)\.position === 'fixed'\) return;/);
+  // Sin pedirle el estilo al navegador antes de animar (eso apagaba las animaciones).
+  const reveal = leer('../src/lib/useCardReveal.js');
+  assert.match(reveal, /if \(el\.closest\('\.fixed'\)\) return;/);
+  assert.doesNotMatch(reveal, /getComputedStyle/);
 });
 
 test('al borrar en cualquier módulo se limpian sus avisos y se actualizan las notificaciones', () => {

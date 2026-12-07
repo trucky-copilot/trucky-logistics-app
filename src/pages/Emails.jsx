@@ -31,6 +31,8 @@ import {
   requestGoogleToken,
   obtenerPermisoGuardado,
   conectarGmail,
+  listarCuentasGmail,
+  hacerPrincipalGmail,
   GMAIL_NOT_CONNECTED,
 } from '@/lib/googleAuthHelper';
 
@@ -684,6 +686,32 @@ export default function Emails() {
       });
     } finally {
       setSyncing(false);
+    }
+  };
+
+  // QA 7-dic: varias cuentas de Gmail en el perfil → se puede cambiar la cuenta de la bandeja.
+  const [cuentasGmail, setCuentasGmail] = useState([]);
+  const [cambiandoCuenta, setCambiandoCuenta] = useState(false);
+  useEffect(() => {
+    if (isDemoUser) return;
+    listarCuentasGmail(activeProfileId).then(setCuentasGmail).catch(() => setCuentasGmail([]));
+  }, [activeProfileId, googleConnectedEmail, isDemoUser]);
+
+  const cambiarCuentaGmail = async (email) => {
+    if (!email || email === googleConnectedEmail || cambiandoCuenta) return;
+    setCambiandoCuenta(true);
+    try {
+      await hacerPrincipalGmail(activeProfileId, email); // queda como la cuenta activa del perfil
+      setGoogleConnectedEmail(email);
+      await handleRefreshInbox(); // vuelve a cargar la bandeja con esa cuenta
+    } catch (err) {
+      toast({
+        title: isEs ? 'No se pudo cambiar de cuenta' : 'Could not switch account',
+        description: err?.message || '',
+        variant: 'destructive',
+      });
+    } finally {
+      setCambiandoCuenta(false);
     }
   };
 
@@ -1667,6 +1695,19 @@ export default function Emails() {
                 className="px-2.5 py-0.5 rounded-md bg-amber-500/15 text-[11px] font-semibold text-t-warning border border-amber-500/40 hover:bg-amber-500/25">
                 {isEs ? `Reconectar Gmail · ${googleConnectedEmail}` : `Reconnect Gmail · ${googleConnectedEmail}`}
               </button>
+            ) : googleConnectedEmail && googleConnectedEmail.includes('@') && cuentasGmail.length > 1 ? (
+              <select
+                value={googleConnectedEmail}
+                onChange={(e) => cambiarCuentaGmail(e.target.value)}
+                disabled={cambiandoCuenta}
+                aria-label={isEs ? 'Cambiar cuenta de Gmail' : 'Switch Gmail account'}
+                title={isEs ? 'Cambiar cuenta de Gmail' : 'Switch Gmail account'}
+                className="px-2 py-0.5 rounded-md bg-muted text-[11px] font-medium text-foreground border border-border focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-60"
+              >
+                {cuentasGmail.map((c) => (
+                  <option key={c.gmail_email} value={c.gmail_email}>{c.gmail_email}</option>
+                ))}
+              </select>
             ) : googleConnectedEmail && googleConnectedEmail.includes('@') ? (
               <span className="px-2 py-0.5 rounded-md bg-muted text-[11px] font-medium text-foreground border border-border">
                 {googleConnectedEmail}

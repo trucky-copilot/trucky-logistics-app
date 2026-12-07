@@ -81,10 +81,23 @@ test('ajuste 3-dic (2): Quitar animaciones, módulos con movimiento y chat quiet
   assert.match(leer('../src/lib/useCardReveal.js'), /closest\('\[data-sin-animacion\]'\)/);
 });
 
-test('QA 4-dic: Emails se queda quieto igual que el Chat', () => {
+test('QA 7-dic: Emails anima al aparecer pero no con el cursor; el chat queda quieto', () => {
   const layout = leer('../src/components/Layout.jsx');
-  assert.match(layout, /const sinAnimacion = isChat \|\| location\.pathname\.startsWith\('\/emails'\)/);
-  assert.match(layout, /\.\.\.\(sinAnimacion \? \{ 'data-sin-animacion': '' \}/);
+  assert.match(layout, /isChat \? \{ 'data-sin-animacion': '' \}/);
+  assert.match(layout, /isEmails \? \{ 'data-sin-hover': '' \}/);
+  assert.match(leer('../src/index.css'), /\[data-sin-hover\] \.tarjeta-revelar\.tarjeta-visible:hover \{\s*transform: none;/);
+});
+
+test('QA 7-dic: efecto de vidrio de vuelta en las tarjetas', () => {
+  const css = leer('../src/index.css');
+  assert.match(css, /html\.dark \.t-surface,[\s\S]*?backdrop-filter: blur\(18px\)/);
+  assert.match(css, /html:not\(\.dark\) \.t-surface,[\s\S]*?backdrop-filter: blur\(16px\)/);
+});
+
+test('QA 7-dic: Emails deja cambiar la cuenta de Gmail cuando hay varias', () => {
+  const emails = leer('../src/pages/Emails.jsx');
+  assert.match(emails, /cuentasGmail\.length > 1 \? \(\s*<select/);
+  assert.match(emails, /await hacerPrincipalGmail\(activeProfileId, email\)/);
 });
 
 test('QA 2-dic: Gmail vencido muestra Reconectar', () => {
