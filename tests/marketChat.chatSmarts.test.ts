@@ -228,6 +228,8 @@ Deno.test('tarifa promedio: "y en flatbed?" sigue la consulta anterior (no es un
   // Seguimiento corto de una tarifa de referencia: misma consulta, mismos lugares.
   assert(/const eraPromedio = \/tarifas\? de referencia\|reference rates\?\/i\.test\(respuestaAnterior\);/.test(entry));
   assert(entry.includes('estadosDelMensajeActual.length > 0 ? estadosDelMensajeActual : estadosDeLaRespuestaAnterior'));
+  // Si el mensaje nombra un lugar ("de miami a tampa"), es una consulta nueva, no un seguimiento.
+  assert(/&& estadosDelMensaje\(ultimoMsg\)\.length === 0 && !nombraUnLugar;/.test(entry));
   // Ya no se agrega la frase de plantilla después de las tarifas.
   assert(!entry.includes('¿Era eso lo que buscabas'));
   // En rutas la pregunta ofrece solo dry van, reefer y flatbed.

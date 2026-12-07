@@ -1060,7 +1060,14 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     {
       const respuestaAnterior = String([...cappedMessages].slice(0, -1).reverse().find((m: any) => m.role === 'assistant')?.content || '');
       const eraPromedio = /tarifas? de referencia|reference rates?/i.test(respuestaAnterior);
-      const esSeguimientoCorto = ultimoMsg.trim().length <= 60 && !/\d/.test(ultimoMsg) && estadosDelMensaje(ultimoMsg).length === 0;
+      // Solo es seguimiento si el mensaje no nombra ningún lugar (ni estado ni ciudad):
+      // "de miami a tampa" es una ruta nueva, no la tarifa de Oklahoma con otro equipo.
+      const nombraUnLugar = [raw.origen, raw.destino].some((l) => {
+        const ciudad = String(l || '').split(',')[0].trim().toLowerCase();
+        return ciudad.length > 2 && ultimoMsg.toLowerCase().includes(ciudad);
+      });
+      const esSeguimientoCorto = ultimoMsg.trim().length <= 60 && !/\d/.test(ultimoMsg)
+        && estadosDelMensaje(ultimoMsg).length === 0 && !nombraUnLugar;
       if (eraPromedio && esSeguimientoCorto && !esPreguntaNacional) {
         esConsultaPromedio = true;
         intent = 'rate_check';
