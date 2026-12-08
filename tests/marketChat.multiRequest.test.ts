@@ -32,7 +32,8 @@ const entry = await Deno.readTextFile(new URL('../base44/functions/marketChat/en
 Deno.test('cada petición se responde por el camino normal, sin dividir otra vez', () => {
   assert(entry.includes("await procesar([...historialPrevio, { role: 'user', content: sub }], false)"));
   // QA 7-dic: tampoco se divide una tarifa promedio que nombra estados (se responde de una vez).
-  assert(entry.includes('const subPeticiones = permitirDivision && !promedioConEstados ? subPeticionesValidas(raw.sub_peticiones) : [];'));
+  // QA 7-dic (2ª ronda): sí se divide si además pide otra cosa (una ruta y un promedio).
+  assert(entry.includes('const subPeticiones = permitirDivision && (!promedioConEstados || mezclaConsultas) ? subsDeLaIA : [];'));
 });
 
 Deno.test('E9: el correo pasa por el bloqueo de cifras', () => {

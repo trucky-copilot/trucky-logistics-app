@@ -12,7 +12,8 @@ export function normalizarNumerosK(texto: unknown): string {
 
 // Constantes que una persona usa al hacer cuentas de transporte: minutos por hora,
 // horas por día, días por semana, ida y vuelta, porcentajes y miles.
-const CONSTANTES_DE_CUENTA = [1, 2, 7, 24, 60, 100, 1000];
+// QA 7-dic (2ª ronda): también semanas por mes y por año, meses por año y días por mes.
+const CONSTANTES_DE_CUENTA = [1, 2, 4, 4.33, 4.3, 7, 12, 24, 30, 52, 60, 100, 1000];
 
 export interface PasoCalculo { a: number; op: string; b: number; resultado: number }
 
@@ -30,15 +31,34 @@ export function verificarPasos(pasos: unknown, conocidos: number[]): number[] {
   if (!Array.isArray(pasos)) return [];
   const base = [...conocidos.filter((n) => Number.isFinite(n)), ...CONSTANTES_DE_CUENTA];
   const verificados: number[] = [];
-  const esConocido = (n: number) => [...base, ...verificados].some((k) => parecido(n, k) || parecido(k, n));
-  for (const p of pasos.slice(0, 12) as PasoCalculo[]) {
-    const a = Number(p?.a), b = Number(p?.b), r = Number(p?.resultado);
-    if (![a, b, r].every(Number.isFinite)) continue;
-    if (!esConocido(a) || !esConocido(b)) continue;
-    const real = p.op === '+' ? a + b : p.op === '-' ? a - b : p.op === '*' ? a * b : p.op === '/' && b !== 0 ? a / b : NaN;
-    if (!Number.isFinite(real) || !parecido(r, real)) continue;
-    verificados.push(real);
-    if (r !== real) verificados.push(r); // la cifra tal como la escribió (ya verificada)
+  // Un porcentaje se puede usar como 10 o como 0.10.
+  const esConocido = (n: number) => [...base, ...verificados].some((k) => parecido(n, k) || parecido(k, n) || parecido(n * 100, k));
+  const operar = (a: number, op: unknown, b: number) => {
+    const o = String(op || '').trim().toLowerCase();
+    if (['+', 'mas', 'más', 'plus'].includes(o)) return a + b;
+    if (['-', '−', '–', 'menos', 'minus'].includes(o)) return a - b;
+    if (['*', 'x', '×', '·', 'por', 'times'].includes(o)) return a * b;
+    if (['/', '÷', 'entre', ':'].includes(o)) return b !== 0 ? a / b : NaN;
+    if (o === '%') return a * b / 100;
+    return NaN;
+  };
+  // QA 7-dic (2ª ronda): la IA no siempre lista los pasos en orden; se repasan hasta
+  // que ya no se pueda verificar ninguno más.
+  const pendientes = (pasos.slice(0, 12) as PasoCalculo[]).filter((p) => [p?.a, p?.b, p?.resultado].every((v) => Number.isFinite(Number(v))));
+  let avanzo = true;
+  while (avanzo && pendientes.length) {
+    avanzo = false;
+    for (let i = 0; i < pendientes.length; i++) {
+      const p = pendientes[i];
+      const a = Number(p.a), b = Number(p.b), r = Number(p.resultado);
+      if (!esConocido(a) || !esConocido(b)) continue;
+      const real = operar(a, p.op, b);
+      pendientes.splice(i--, 1);
+      if (!Number.isFinite(real) || !parecido(r, real)) continue;
+      verificados.push(real);
+      if (r !== real) verificados.push(r); // la cifra tal como la escribió (ya verificada)
+      avanzo = true;
+    }
   }
   // La respuesta puede mostrar el resultado redondeado (entero, 1 o 2 decimales).
   const salida: number[] = [];
@@ -353,5 +373,45 @@ export function esConsultaOperativa(texto: unknown): boolean {
 /** "still worth it?", "¿todavía vale la pena?": pregunta si la MISMA oferta sigue valiendo. */
 export function preguntaSiSigueValiendo(texto: unknown): boolean {
   const t = String(texto || '').toLowerCase();
-  return /\b(still|todav[ií]a|a[uú]n|sigue)\b[^.?!]{0,25}\b(worth|good|ok|vale|conviene|buena)\b|\bworth\s+it\b|\bvale\s+la\s+pena\b/.test(t);
+  return /\b(still|todav[ií]a|a[uú]n|sigue)\b[^.?!]{0,25}\b(worth|good|ok|vale|valiendo|valdr[ií]a|conviene|sirve|buena)\b|\bworth\s+it\b|\bvale\s+la\s+pena\b/.test(t);
+}
+
+/**
+ * QA 7-dic (2ª ronda): "me ofrecen 1800 y 2.46 por milla" trae un TOTAL y una TARIFA
+ * POR MILLA sin las millas: no se adivina cuál es la oferta, se pregunta. Si el mensaje
+ * trae las millas, es una cuenta normal y no aplica.
+ */
+export function totalYTarifaPorMilla(texto: unknown): { total: number; rpm: number } | null {
+  const t = normalizarNumerosK(String(texto || '')).replace(/,/g, '');
+  if (/\d[\d.]*\s*(mi\b|mi\.|millas|miles|mls)/i.test(t.replace(/\d[\d.]*\s*(?:\/\s*mi(?:le)?\b|por\s*milla|la\s*milla|a\s*mile|per\s*mile)/gi, ''))) return null;
+  const rpmM = t.match(/\$?\s*(\d{1,2}(?:\.\d{1,2})?)\s*(?:usd\s*)?(?:per\s*mile|a\s*mile|\/\s*mi(?:le)?\b|por\s*milla|la\s*milla|\brpm\b)/i);
+  if (!rpmM) return null;
+  const rpm = Number(rpmM[1]);
+  if (!(rpm > 0.5 && rpm <= 20)) return null;
+  const resto = t.replace(rpmM[0], ' ');
+  const totales = (resto.match(/\$?\s*\d{3,6}(?:\.\d+)?/g) || []).map((x) => Number(x.replace(/[$\s]/g, ''))).filter((n) => n >= 100);
+  return totales.length === 1 ? { total: totales[0], rpm } : null;
+}
+
+/**
+ * QA 7-dic (2ª ronda): las millas del usuario se escriben con su unidad ("240 millas",
+ * "650 mi"). Un número suelto junto a una ruta ("Dallas a Houston dry van 900") es lo
+ * que pagan, no las millas.
+ */
+export function millasConUnidad(texto: unknown, millas: number): boolean {
+  const t = normalizarNumerosK(String(texto || '')).replace(/,/g, '');
+  const n = String(millas).replace('.', '\\.');
+  // "120 millas vacías / empty / deadhead" son millas en vacío, no las de la ruta.
+  return new RegExp(`(^|[^\\d.])${n}\\s*(mi\\b|mi\\.|millas|miles|mls)(?![^.,;?!]{0,12}(vac[ií]|empty|deadhead|dh\\b))`, 'i').test(t);
+}
+
+/** El único monto (100 o más) escrito sin unidad de millas, peso o por milla; si hay varios o ninguno, null. */
+export function montoUnicoSinUnidad(texto: unknown): number | null {
+  const t = normalizarNumerosK(String(texto || '')).replace(/,/g, '');
+  const montos: number[] = [];
+  for (const m of t.matchAll(/\$?\s*(\d{3,6}(?:\.\d+)?)(?![\d.])(?!\s*(?:mi\b|mi\.|millas|miles|mls|lbs?\b|libras|pounds|\/\s*mi|por\s*milla|la\s*milla))/gi)) {
+    const n = Number(m[1]);
+    if (n >= 100 && !montos.includes(n)) montos.push(n);
+  }
+  return montos.length === 1 ? montos[0] : null;
 }

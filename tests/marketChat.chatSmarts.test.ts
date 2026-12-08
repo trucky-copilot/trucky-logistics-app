@@ -4,6 +4,7 @@ import { assert, assertEquals } from 'jsr:@std/assert';
 import {
   normalizarNumerosK, verificarPasos, mencionaPagoAlCamion, rutaEntreEstados,
   traducirEtiqueta, detentionDeTabla, difiereDemasiado, terminalesDelMensaje,
+  millasConUnidad, montoUnicoSinUnidad, totalYTarifaPorMilla, preguntaSiSigueValiendo,
 } from '../base44/functions/marketChat/chatSmarts.ts';
 import { resolveGenericQuote, resolveDrayageQuote, resolveEquipment, buildRateCheckMarkdown } from '../base44/functions/marketChat/rateEngine.ts';
 
@@ -170,7 +171,8 @@ Deno.test('drayage: si Google Maps coincide con la tabla, manda la fila de la ta
 
 Deno.test('oferta: con un total y una tarifa por milla en el mismo mensaje, Trucky pregunta en vez de adivinar', () => {
   const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
-  assert(/if \(totalEnMensaje && rpmEnMensaje != null\) \{[\s\S]*?¿qué quieres saber\?[\s\S]*?return Response\.json/.test(entry));
+  assert(/if \(totalEnMensaje && rpmEnMensaje != null\) \{\s*return preguntarTotalORpm\(/.test(entry));
+  assert(/const preguntarTotalORpm = [\s\S]*?¿qué quieres saber\?[\s\S]*?return Response\.json/.test(entry));
 });
 
 Deno.test('puertos: "Port" a secas es el puerto principal del estado del otro punto', async () => {
@@ -220,7 +222,7 @@ Deno.test('equipo: herencia inteligente (decide la IA, el código solo revisa) y
   assert(!entry.includes('function extraerEquipoDelHistorial'));
   // Pregunta natural con el lugar.
   assert(entry.includes('Disculpa, para darte la tarifa de **${lugares}** necesito el equipo. Tenemos: dry van, reefer y flatbed.'));
-  assert(/!promedioConEstados \? subPeticionesValidas/.test(entry));
+  assert(entry.includes('(!promedioConEstados || mezclaConsultas) ? subsDeLaIA : []'));
 });
 
 Deno.test('tarifa promedio: "y en flatbed?" sigue la consulta anterior (no es una ruta) y solo se muestran las tarifas', () => {
@@ -278,4 +280,41 @@ Deno.test('pruebas de dispatchers 7-dic: cambios en el chat', () => {
   assert(entry.includes('UNA SOLA IDEA'));                                                         // G6
   assert(entry.includes('const r = await respuestaGeneralDeRespaldo(cappedMessages);'));          // F1
   assert(entry.includes('Ese cargo no tiene un valor en dólares en la tabla de tarifas.'));       // D3
+});
+
+// ── QA 7-dic (2ª ronda de pruebas de dispatchers) ─────────────────────────────
+Deno.test('2ª ronda: verificarPasos acepta pasos en desorden, % y semanas por mes', () => {
+  // combustible: 900 / 6.5 = 138.46 gal; 138.46 × 3.80 = 526.15; 2400 − 526.15 = 1873.85 (en desorden)
+  const r = verificarPasos([
+    { a: 2400, op: '-', b: 526.15, resultado: 1873.85 },
+    { a: 138.46, op: '×', b: 3.8, resultado: 526.15 },
+    { a: 900, op: '/', b: 6.5, resultado: 138.46 },
+  ], [2400, 900, 3.8, 6.5]);
+  assert(r.some((n) => Math.abs(n - 1873.85) < 0.02));
+  assert(verificarPasos([{ a: 3200, op: '*', b: 0.1, resultado: 320 }], [10, 3200]).includes(320));
+  assert(verificarPasos([{ a: 5750, op: 'x', b: 4.33, resultado: 24897.5 }, { a: 2500, op: '*', b: 2.3, resultado: 5750 }], [2500, 2.3]).some((n) => Math.round(n) === 24898));
+  // una tarifa inventada sigue sin pasar
+  assertEquals(verificarPasos([{ a: 3.5, op: '*', b: 700, resultado: 2450 }], [700]), []);
+});
+
+Deno.test('2ª ronda: millas con unidad; un número suelto con la ruta es la oferta', () => {
+  assertEquals(millasConUnidad('Dallas a Houston dry van 900', 900), false);
+  assertEquals(millasConUnidad('Dallas a Houston 240 millas dry van 900', 240), true);
+  assertEquals(millasConUnidad('son 650 mi', 650), true);
+  assertEquals(millasConUnidad('$1,600 pero tengo 120 millas vacías hasta el pickup', 120), false);
+  assertEquals(montoUnicoSinUnidad('Dallas a Houston dry van 900'), 900);
+  assertEquals(montoUnicoSinUnidad('Atlanta GA a Orlando FL $1,350'), 1350);
+  assertEquals(montoUnicoSinUnidad('Reefer Fresno CA a Seattle WA 4.2k'), 4200);
+  assertEquals(montoUnicoSinUnidad('$1,800 por 650 millas'), 1800);
+  assertEquals(montoUnicoSinUnidad('Miami a Tampa'), null);
+});
+
+Deno.test('2ª ronda: total y tarifa por milla sin millas → se pregunta', () => {
+  assertEquals(totalYTarifaPorMilla('Me ofrecen 1800 y 2.46 por milla'), { total: 1800, rpm: 2.46 });
+  assertEquals(totalYTarifaPorMilla('¿Cuánto debo cobrar por 420 millas a $2.46 la milla?'), null);
+  assertEquals(totalYTarifaPorMilla('me pagan 2.40 la milla'), null);
+});
+
+Deno.test('2ª ronda: "¿sigue valiendo?" es seguir con la misma carga', () => {
+  assert(preguntaSiSigueValiendo('¿sigue valiendo si son 2 stops?'));
 });
