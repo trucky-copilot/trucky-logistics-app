@@ -340,7 +340,7 @@ const PALABRAS_CARGO: Record<string, RegExp> = {
   'pre-pull': /\b(pre[\s_-]?pull|prepull)\b/i,
   'hazmat': /\b(hazmat|peligros[oa])\b/i,
   'storage': /\b(storage|almacenaje)\b/i,
-  'extra stop': /\b(extra\s*stop|stop\s*off|parada\s*extra|2\s*stops|two\s*stops)\b/i,
+  'extra stop': /\b(extra\s*stops?|stops?\s*extra|stop\s*off|paradas?\s*extra|\d+\s*(stops|paradas)|two\s*stops|dos\s*paradas)\b/i,
   'reefer': /\b(reefer|refeer|reffer)\b/i,
   'overweight': /\b(overweight|sobrepeso)\b/i,
 };
@@ -414,4 +414,21 @@ export function montoUnicoSinUnidad(texto: unknown): number | null {
     if (n >= 100 && !montos.includes(n)) montos.push(n);
   }
   return montos.length === 1 ? montos[0] : null;
+}
+
+/**
+ * QA 9-dic: cargos que el usuario nombra y que no están en su tabla de cargos
+ * (liftgate, lumper, lonas…). Se avisa en vez de ignorarlos.
+ */
+const CARGOS_CONOCIDOS: [string, RegExp, RegExp][] = [
+  ['liftgate', /\b(lift\s*gate|liftgate)\b/i, /lift\s*gate/i],
+  ['lumper', /\blumper\b/i, /lumper/i],
+  ['tarp', /\b(tarps?|lonas?)\b/i, /tarp|lona/i],
+  ['driver assist', /\b(driver\s*assist|ayuda\s*del\s*conductor)\b/i, /driver\s*assist/i],
+  ['inside delivery', /\b(inside\s*delivery|entrega\s*(adentro|interior))\b/i, /inside\s*delivery/i],
+];
+export function cargosFueraDeTabla(mensaje: unknown, conceptos: string[]): string[] {
+  const texto = String(mensaje || '');
+  const tabla = conceptos.join(' | ');
+  return CARGOS_CONOCIDOS.filter(([, enMensaje, enTabla]) => enMensaje.test(texto) && !enTabla.test(tabla)).map(([n]) => n);
 }

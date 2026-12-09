@@ -277,6 +277,8 @@ export function buildKbConstantNumbers(): number[] {
   numeros.push(MARGIN_THRESHOLD_STRONG, MARGIN_THRESHOLD_ACCEPTABLE);
   // QA 7-dic: límites de peso federales que la IA puede citar al revisar si una carga es legal.
   numeros.push(80000, 34000, 20000, 12000);
+  // QA 9-dic: pesos de referencia de contenedores y millas por día que la IA puede citar.
+  numeros.push(38000, 44000, 50, 55, 550, 600);
   const counts = getRouteCounts();
   numeros.push(counts.fl, counts.tx, counts.total);
   return numeros;

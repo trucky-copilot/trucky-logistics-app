@@ -74,7 +74,7 @@ import { mergeTemplates } from '../../shared/emailTemplates.ts';
 import { fillSenderFields, missingSenderFields, senderData } from './senderSignature.ts';
 import { esRutaExplicita, pideNacional } from './routeIntent.ts';
 import { unirRespuestas, subPeticionesValidas } from './multiRequest.ts';
-import { cargoMencionado, equipoSinTarifas, esConsultaOperativa, preguntaSiSigueValiendo, estadosDelMensaje, lugarParaMapa, puertoSinNombre, terminalesDelMensaje, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, totalYTarifaPorMilla, millasConUnidad, montoUnicoSinUnidad, mencionaPagoAlCamion, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
+import { cargoMencionado, equipoSinTarifas, esConsultaOperativa, preguntaSiSigueValiendo, estadosDelMensaje, lugarParaMapa, puertoSinNombre, terminalesDelMensaje, MAPA_PUERTO_PRINCIPAL, normalizarNumerosK, verificarPasos, totalYTarifaPorMilla, millasConUnidad, montoUnicoSinUnidad, mencionaPagoAlCamion, cargosFueraDeTabla, rutaEntreEstados, nombreDeEstado, traducirEtiqueta, detentionDeTabla } from './chatSmarts.ts';
 import { buscarPlantillaPorNombre, variablesDe, llenarVariables, preguntaPorFaltantes, valorUnicoDelMensaje } from '../../shared/namedTemplates.ts';
 import { findBrokerEmail } from './brokerEmail.ts';
 
@@ -182,6 +182,9 @@ Analiza el ÚLTIMO mensaje del Dispatcher dentro del contexto de la conversació
 - UNA SOLA IDEA: no afirmes algo y lo contrario en la misma respuesta (ej. "las tarifas bajan" y "pueden subir"); si depende de algo, dilo así: "normalmente X, salvo que Y".
 - GLOSARIO DE DRAYAGE: per diem = cargo diario de la naviera por tener el contenedor o el chasis FUERA de la terminal más allá de los días libres; lo paga quien causó la demora (normalmente el cliente si el contenedor no está listo). Demurrage = cargo de la terminal por dejar el contenedor DENTRO del puerto más allá de los días libres. Detention = espera del camión en el shipper o receiver. No confundas los tres.
 - PESOS LEGALES (EE. UU., federal): 80,000 lbs brutos; 34,000 lbs por eje tándem; 20,000 lbs por eje simple; alrededor de 12,000 lbs en el eje delantero. Para revisar si una carga es legal, suma la carga y el peso vacío del camión y compáralo con 80,000.
+- CONTENEDORES (referencia; depende del chasis y del estado): uno de 20 pies lleva alrededor de 38,000 lbs de carga con chasis normal y hasta unas 44,000 lbs con chasis tri-axle; uno de 40 pies, alrededor de 44,000 lbs de carga. Siempre dentro de los 80,000 lbs brutos.
+- PLANEACIÓN DE MILLAS: un camión promedia 50 a 55 mph; con 11 horas de manejo son unas 550 a 600 millas al día. Úsalo cuando pregunten cuántas millas se pueden hacer.
+- COHERENCIA: revisa tus comparaciones antes de responder; si un valor está por debajo, di "por debajo". Nunca te corrijas dentro de la respuesta ("…supera, NO, está por debajo").
 - RESPONDE LO QUE SE PREGUNTA: contesta exactamente el tema del mensaje. Si pregunta por per diem, habla de per diem (no de detention); si pregunta por lumper, habla de lumper. No agregues tarifas de otros cargos que no pidió. Si no tienes el dato exacto, dilo y explica cómo conseguirlo.
 - BREVEDAD: si el dispatcher pide algo corto ("yes or no", "short", "en una línea", "too long") sobre lo que ya se habló, usa intent="general" y responde en 1 o 2 líneas con la conclusión de la respuesta anterior (sí / no / negocia y a cuánto), sin repetir la tarjeta.
 - SEGURIDAD Y FRAUDE: ante dudas de fraude o verificación, prioriza proteger al dispatcher. Son señales de alerta que debes advertir con claridad: pedir documentos o el carrier packet a un correo gratuito (Gmail, Yahoo, Outlook) en vez del dominio de la empresa; cambios de dirección de recogida o entrega por texto o llamada sin un rate confirmation actualizado; MC nuevo o que no coincide con el nombre; pedir pago o depósito por adelantado; presión de tiempo extrema. Recomienda verificar en FMCSA (SAFER) y llamar al número oficial del broker, no al que viene en el mensaje. Nunca digas que algo de esto "es común" o "normal".
@@ -276,7 +279,7 @@ function extraerAccesorialDeTexto(text: string): string | null {
   if (/\b(tonu)\b/.test(t)) {
     return 'tonu';
   }
-  if (/\b(extra\s*stop|extratop|extrasop|parada\s*extra)\b/.test(t)) {
+  if (/\b(extra\s*stops?|extratop|extrasop|paradas?\s*extra|stops?\s*extra|\d+\s*(stops|paradas))\b/.test(t)) {
     return 'extra stop';
   }
   if (/\b(storage|almacenaje)\b/.test(t)) {
@@ -1040,6 +1043,9 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
     const accesorialEnTexto = extraerAccesorialDeTexto(ultimoMsg);
     if (accesorialEnTexto && !triggers.includes(accesorialEnTexto)) {
       triggers.push(accesorialEnTexto);
+      // QA 9-dic: también llega a la cotización ("¿sigue valiendo si son 2 stops?").
+      const delaIA = Array.isArray(raw.accessorial_triggers) ? raw.accessorial_triggers : [];
+      if (!delaIA.includes(accesorialEnTexto)) raw.accessorial_triggers = [...delaIA, accesorialEnTexto];
     }
 
     // Si no tiene triggers pero es una consulta de precio o conceptual sobre accesoriales
@@ -1353,7 +1359,9 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
 
     // QA 7-dic: equipos con los que Trucky no tiene tarifas (box truck, sprinter…): se
     // dice claro, sin hacerlos pasar por otro equipo.
-    const equipoNoSoportado = intent === 'rate_check' && !extraerEquipoDeTexto(ultimoMsg) ? equipoSinTarifas(ultimoMsg) : null;
+    // QA 9-dic: también cuando la IA lo tomó como pregunta general ("¿cuánto cobro … en box truck?").
+    const pidePrecio = intent === 'rate_check' || (intent === 'general' && (!!raw.origen || !!raw.destino || /cu[aá]nto|tarifa|rate|cobr|pagan|price/i.test(ultimoMsg)));
+    const equipoNoSoportado = pidePrecio && !extraerEquipoDeTexto(ultimoMsg) ? equipoSinTarifas(ultimoMsg) : null;
     if (equipoNoSoportado) {
       return Response.json({ content: locale === 'en'
         ? `I don't have rates for ${equipoNoSoportado} loads. I work with dry van, reefer and flatbed (and containers). If it's one of those, tell me and I'll quote it.`
@@ -1362,6 +1370,15 @@ REGLA CRÍTICA: Si el usuario pregunta cuál es el costo por milla, CPM o costo 
 
     // QA 7-dic: peso, ejes, horas o planeación con una ruta no son una cotización.
     if (intent === 'rate_check' && esConsultaOperativa(ultimoMsg) && !raw.tarifa_ofrecida) {
+      const r = (typeof raw.respuesta_general === 'string' && raw.respuesta_general.trim()) ? { respuesta_general: raw.respuesta_general, pasos_calculo: raw.pasos_calculo } : await respuestaGeneralDeRespaldo(cappedMessages);
+      if (r?.respuesta_general) return responderGeneral(r.respuesta_general, r.pasos_calculo);
+    }
+
+    // QA 9-dic: sin lugares, sin promedio y sin cargo no hay nada que cotizar ("¿qué hago si
+    // el broker no me paga?", "MC de 2 meses a 4.50/mi", "1800 total" sin millas): responde
+    // la IA en vez de preguntar el equipo.
+    if (intent === 'rate_check' && !raw.origen && !raw.destino && !esConsultaPromedio && !esPreguntaNacional
+      && !lugaresSueltos && triggers.length === 0) {
       const r = (typeof raw.respuesta_general === 'string' && raw.respuesta_general.trim()) ? { respuesta_general: raw.respuesta_general, pasos_calculo: raw.pasos_calculo } : await respuestaGeneralDeRespaldo(cappedMessages);
       if (r?.respuesta_general) return responderGeneral(r.respuesta_general, r.pasos_calculo);
     }
@@ -1865,6 +1882,13 @@ ${cappedMessages.map(m => m.role + ': ' + m.content).join('\n')}
         const totalMillas = calculo.millasIda + millasDeadhead;
         const rpmConDh = calculo.tarifaOfrecida / totalMillas;
         notas.push(L(`🚚 Con ${millasDeadhead} mi de deadhead: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${totalMillas} mi = **$${rpmConDh.toFixed(2)}/mi reales**.`, `🚚 With ${millasDeadhead} deadhead miles: $${calculo.tarifaOfrecida.toLocaleString('en-US')} ÷ ${totalMillas} mi = **$${rpmConDh.toFixed(2)}/mi real**.`));
+      }
+    }
+    // QA 9-dic: cargos que el usuario nombró y que no están en la tabla (liftgate, lumper…).
+    if (calculo) {
+      const conceptos = [...loadAccessorials('FL' as any), ...loadAccessorials('TX' as any)].map((a) => String(a.concepto || ''));
+      for (const c of cargosFueraDeTabla(ultimoMsg, conceptos)) {
+        notas.push(L(`ℹ️ El cargo de ${c} no está en la tabla de cargos: cóbralo aparte y confírmalo en el rate confirmation.`, `ℹ️ The ${c} charge is not in the accessorial table: bill it separately and confirm it on the rate confirmation.`));
       }
     }
     const notaFinal = notas.length ? `\n\n${notas.join('\n')}` : '';

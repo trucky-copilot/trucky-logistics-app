@@ -1896,8 +1896,17 @@ export function buildRateCheckMarkdown(q: CalculatedQuote, locale: Locale = 'es'
     lineas.push('');
     lineas.push(`---`);
     lineas.push(L('✅ **Recomendación TruckyAI**', '✅ **TruckyAI Recommendation**'));
-    lineas.push(L(`Apunta a mínimo **${tObjFmt} (${formatUSD(totalObj)} total)** o más para que este flete sea rentable.`, `Aim for at least **${tObjFmt} (${formatUSD(totalObj)} total)** or more for this load to be profitable.`));
-    lineas.push(L(`Si te ofrecen entre ${cpmFmt} y ${tObjFmt}, **negocia** y confirma si incluye el regreso.`, `If you are offered between ${cpmFmt} and ${tObjFmt}, **negotiate** and confirm whether the backhaul is included.`));
+    // QA 9-dic: si el precio sale de la tabla del administrador (contenedores y tramos
+    // cortos con precio fijo), la recomendación es ese precio; antes decía "$3.00/mi
+    // ($72 total)" contra $480 de la tabla. Las rutas por milla quedan como estaban.
+    if ((q.targetSource === 'tabla' || q.targetSource === 'tramo_corto') && q.objetivo > 0) {
+      lineas.push(L(`Apunta a mínimo **${formatUSD(q.objetivo)}** (precio de tu tabla) o más para este flete.`, `Aim for at least **${formatUSD(q.objetivo)}** (your table price) or more for this load.`));
+      const piso = q.piso;
+      if (piso != null && piso > 0 && piso < q.objetivo) lineas.push(L(`Si te ofrecen entre ${formatUSD(piso)} y ${formatUSD(q.objetivo)}, **negocia** y confirma si incluye el regreso.`, `If you are offered between ${formatUSD(piso)} and ${formatUSD(q.objetivo)}, **negotiate** and confirm whether the backhaul is included.`));
+    } else {
+      lineas.push(L(`Apunta a mínimo **${tObjFmt} (${formatUSD(totalObj)} total)** o más para que este flete sea rentable.`, `Aim for at least **${tObjFmt} (${formatUSD(totalObj)} total)** or more for this load to be profitable.`));
+      lineas.push(L(`Si te ofrecen entre ${cpmFmt} y ${tObjFmt}, **negocia** y confirma si incluye el regreso.`, `If you are offered between ${cpmFmt} and ${tObjFmt}, **negotiate** and confirm whether the backhaul is included.`));
+    }
 
     lineas.push(...buildMarginVerdictMarkdown(q.perfilMargen, locale));
     return lineas.join('\n');

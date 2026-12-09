@@ -318,3 +318,42 @@ Deno.test('2ª ronda: total y tarifa por milla sin millas → se pregunta', () =
 Deno.test('2ª ronda: "¿sigue valiendo?" es seguir con la misma carga', () => {
   assert(preguntaSiSigueValiendo('¿sigue valiendo si son 2 stops?'));
 });
+
+// ── QA 9-dic (3ª ronda) ───────────────────────────────────────────────────────
+Deno.test('3ª ronda: cargos nombrados que no están en la tabla', async () => {
+  const { cargosFueraDeTabla } = await import('../base44/functions/marketChat/chatSmarts.ts');
+  const conceptos = ['Hazmat', 'Extra Stop', 'Layover', 'Detention'];
+  assertEquals(cargosFueraDeTabla('Me ofrecen 2000 de Dallas a Atlanta dry van y tiene liftgate', conceptos), ['liftgate']);
+  assertEquals(cargosFueraDeTabla('Miami a Tampa reefer 1500 con hazmat', conceptos), []);
+  assertEquals(cargosFueraDeTabla('flatbed con lonas y lumper', conceptos), ['lumper', 'tarp']);
+});
+
+Deno.test('3ª ronda: "2 stops" y "paradas extra" son el cargo de stop extra', async () => {
+  const { cargoMencionado } = await import('../base44/functions/marketChat/chatSmarts.ts');
+  assert(cargoMencionado('¿sigue valiendo si son 2 stops?', 'extra stop'));
+  assert(cargoMencionado('tiene 3 paradas', 'extra stop'));
+  assert(cargoMencionado('con dos paradas extra', 'extra stop'));
+});
+
+Deno.test('3ª ronda: sin lugares ni promedio no se pregunta el equipo; box truck con cualquier intención', () => {
+  const entry = Deno.readTextFileSync(new URL('../base44/functions/marketChat/entry.ts', import.meta.url)).replace(/\r\n/g, '\n');
+  assert(entry.includes("if (intent === 'rate_check' && !raw.origen && !raw.destino && !esConsultaPromedio && !esPreguntaNacional"));
+  assert(entry.includes('const equipoNoSoportado = pidePrecio && !extraerEquipoDeTexto(ultimoMsg)'));
+  assert(entry.includes('CONTENEDORES (referencia'));
+  assert(entry.includes('PLANEACIÓN DE MILLAS'));
+});
+
+Deno.test('3ª ronda: con precio de la tabla, la recomendación es ese precio (no la meta por milla)', () => {
+  const out = resolveDrayageQuote({
+    origenRaw: 'Tampa, FL', destinoRaw: 'Lakeland, FL', tamano: '20',
+    millasIdaDeclaradas: 35, millasDelUsuario: false, pagoCamionRpm: null, tarifaOfrecida: null,
+    costoPorMillaPropio: 1.75, tarifaObjetivaPropia: 3,
+  } as any);
+  assert(out.kind === 'quote');
+  const md = buildRateCheckMarkdown(out.calculo, 'es');
+  if (out.calculo.targetSource === 'tabla' || out.calculo.targetSource === 'tramo_corto') {
+    const precio = '$' + Math.round(out.calculo.objetivo).toLocaleString('en-US');
+    assert(md.includes(`Apunta a mínimo **${precio}** (precio de tu tabla)`), md);
+    assert(!md.includes('($105 total)'));
+  }
+});
