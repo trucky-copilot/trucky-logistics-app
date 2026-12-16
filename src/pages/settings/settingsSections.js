@@ -20,7 +20,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'notificaciones', group: 'preferencias', desc: { es: 'Qué avisos quieres recibir.', en: 'Which alerts you want to receive.' }, icon: Bell, status: 'ready', es: 'Notificaciones', en: 'Notifications' },
   { id: 'correos', group: 'herramientas', desc: { es: 'Tus cuentas de Google para enviar y sincronizar correos.', en: 'Your Google accounts to send and sync email.' }, icon: Mail, status: 'ready', es: 'Correos conectados', en: 'Connected email' },
   { id: 'plantillas', group: 'herramientas', desc: { es: 'Tus propias plantillas para los correos del chat.', en: 'Your own templates for chat emails.' }, icon: FileText, status: 'ready', es: 'Plantillas de correo', en: 'Email templates' },
-  { id: 'invita', group: 'herramientas', desc: { es: 'Bono de la Academia: primer mes gratis.', en: 'Academy bonus: first month free.' }, icon: Gift, status: 'ready', es: 'Invita y gana', en: 'Invite & earn' },
+  { id: 'invita', group: 'herramientas', desc: { es: 'Gana 1 mes gratis por cada dispatcher que pague con tu enlace.', en: 'Earn 1 free month for every dispatcher who pays with your link.' }, icon: Gift, status: 'ready', es: 'Invita y gana', en: 'Invite & earn' },
   { id: 'dispositivos', group: 'seguridad', desc: { es: 'Equipos donde tienes la sesión abierta.', en: 'Devices where you are signed in.' }, icon: MonitorSmartphone, status: 'preview', es: 'Mis dispositivos', en: 'My devices',
     reason: { es: 'En evaluación por limitaciones de la plataforma.', en: 'Under review due to platform limitations.' } },
   { id: 'seguridad', group: 'seguridad', desc: { es: 'Verificación en dos pasos.', en: 'Two-step verification.' }, icon: KeyRound, status: 'preview', es: 'Seguridad', en: 'Security',

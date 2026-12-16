@@ -4,12 +4,12 @@
 // PM-03 · Código de referido: cada usuario tiene su enlace de invitación personal a la
 // web de pago; la empresa que paga con él queda marcada como referida (Organization.referido_por).
 import React, { useEffect, useState } from 'react';
-import { Gift, Copy, Check, ExternalLink, Share2, CheckCircle2, Link2 } from 'lucide-react';
+import { Gift, Copy, Check, ExternalLink, Share2, CheckCircle2, Link2, Users } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { useAuth } from '@/lib/AuthContext';
 import { useEffectivePlan } from '@/lib/LivePlanProvider';
 import { ACADEMY_CODE, ACADEMY_URL } from '@/lib/support';
-import { nuevoCodigo, normalizarCodigo, enlaceInvitacion } from '@/lib/invite';
+import { nuevoCodigo, normalizarCodigo, enlaceInvitacion, etiquetaEstado, etiquetaBono, resumenReferidos } from '@/lib/invite';
 
 const tx = (locale, es, en) => (locale === 'en' ? en : es);
 
@@ -19,6 +19,7 @@ export default function InviteSection({ locale }) {
   const email = String(user?.email || '').toLowerCase();
   const [copiado, setCopiado] = useState(null);
   const [codigo, setCodigo] = useState(null);
+  const [referidos, setReferidos] = useState(null); // null = cargando; { error } si falló
 
   // Código personal: se lee del perfil o se crea la primera vez.
   useEffect(() => {
@@ -36,6 +37,19 @@ export default function InviteSection({ locale }) {
         }
         if (activo) setCodigo(c);
       } catch { /* sin perfil: se comparte solo el código de la Academia */ }
+    })();
+    return () => { activo = false; };
+  }, [email]);
+
+  // Mis referidos: el servidor revisa en Stripe quién pagó y aplica el bono de 1 mes a quien invita.
+  useEffect(() => {
+    let activo = true;
+    if (!email) return;
+    (async () => {
+      try {
+        const r = await base44.functions.invoke('getMyReferrals', {});
+        if (activo) setReferidos(Array.isArray(r?.data?.referidos) ? r.data : { error: true });
+      } catch { if (activo) setReferidos({ error: true }); }
     })();
     return () => { activo = false; };
   }, [email]);
@@ -100,6 +114,10 @@ export default function InviteSection({ locale }) {
           <div>
             <h3 className="text-sm font-semibold text-foreground">{tx(locale, 'Invita a otros dispatchers', 'Invite other dispatchers')}</h3>
             <p className="text-xs text-muted-foreground mt-0.5">{tx(locale, 'Envíales tu enlace de invitación. Al pagar su plan desde ese enlace quedan registrados como referidos tuyos; con el código ACADEMY el primer mes del plan de $29 es gratis.', 'Send them your invitation link. When they pay their plan from that link they are recorded as your referrals; with code ACADEMY the first month of the $29 plan is free.')}</p>
+            <p className="text-xs text-foreground mt-1.5 flex items-center gap-1.5">
+              <Gift className="w-3.5 h-3.5 text-t-accent-lime shrink-0" />
+              {tx(locale, 'Tu bono: por cada referido que pague su plan ganas 1 mes gratis del plan de $29 (se descuenta de tu próximo cobro).', 'Your bonus: for every referral who pays their plan you earn 1 free month of the $29 plan (taken off your next charge).')}
+            </p>
           </div>
         </div>
         {codigo && (
@@ -118,6 +136,44 @@ export default function InviteSection({ locale }) {
           {copiado === 'mensaje' ? <Check className="w-3.5 h-3.5 text-t-success" /> : <Share2 className="w-3.5 h-3.5" />}
           {copiado === 'mensaje' ? tx(locale, 'Mensaje copiado', 'Message copied') : tx(locale, 'Compartir', 'Share')}
         </button>
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="flex items-start gap-3">
+            <Users className="w-5 h-5 text-t-text-accent mt-0.5" />
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">{tx(locale, 'Mis referidos', 'My referrals')}</h3>
+              <p className="text-xs text-muted-foreground mt-0.5">{tx(locale, 'Dispatchers que activaron su plan con tu enlace.', 'Dispatchers who activated their plan with your link.')}</p>
+            </div>
+          </div>
+          {referidos && !referidos.error && (
+            <span className="text-xs font-semibold text-foreground rounded-full border border-border px-3 py-1">{resumenReferidos(referidos, locale)}</span>
+          )}
+        </div>
+        {referidos === null ? (
+          <p className="text-xs text-muted-foreground">{tx(locale, 'Cargando…', 'Loading…')}</p>
+        ) : referidos.error ? (
+          <p className="text-xs text-muted-foreground">{tx(locale, 'No pudimos cargar tus referidos. Intenta de nuevo más tarde.', 'We could not load your referrals. Try again later.')}</p>
+        ) : referidos.referidos.length === 0 ? (
+          <p className="text-xs text-muted-foreground">{tx(locale, 'Aún no tienes referidos. Cuando alguien active su plan con tu enlace, aparecerá aquí.', 'No referrals yet. When someone activates their plan with your link, they will show up here.')}</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {referidos.referidos.map((r, i) => (
+              <li key={i} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-sm text-foreground truncate">{r.empresa}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {r.desde ? new Date(r.desde).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-CO') : ''}{r.desde ? ' · ' : ''}{etiquetaEstado(r.estado, locale)}
+                  </p>
+                </div>
+                <span className={`shrink-0 text-xs rounded-full px-2.5 py-1 ${r.bono === 'aplicado' ? 'bg-t-success/15 text-t-success' : 'bg-muted text-muted-foreground'}`}>
+                  {etiquetaBono(r.bono, locale)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   );

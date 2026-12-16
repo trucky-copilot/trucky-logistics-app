@@ -155,6 +155,15 @@
       "type": "string",
       "format": "date-time",
       "description": "PM-03: cuándo se marcó como referida."
+    },
+    "referido_bono_en": {
+      "type": "string",
+      "format": "date-time",
+      "description": "PM-03: cuándo se acreditó a quien invitó el bono de 1 mes ($29) porque esta empresa pagó su plan. Vacío = aún no."
+    },
+    "referido_bono_id": {
+      "type": "string",
+      "description": "PM-03: ID del crédito en Stripe (balance transaction) que se le dio a quien invitó. Solo servidor."
     }
   },
   "required": [
