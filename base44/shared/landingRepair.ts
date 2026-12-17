@@ -1,5 +1,10 @@
 // Recupera empresas creadas por la landing que quedaron SIN procedencia en Redis
-// (QA 18/19-nov-2026). Solo con evidencia del servidor, nunca por correo:
+// (QA 18/19-nov-2026). Solo con evidencia del servidor, nunca por correo.
+// 17-dic-2026: cualquier dueño verificado puede pagar su plan (decisión de producto):
+// basta la membresía de dueño con google_sub escrito por el servidor (OrganizationMember
+// solo lo crea/edita el servidor) y ser el único dueño. El intento de creación de la
+// landing ya no es obligatorio; si falta, la inscripción queda con origen 'verified_owner'.
+// Antes:
 //   - membresía owner activa con google_sub = la cuenta de Google verificada
 //     (ese google_sub solo lo escribe el servidor al crear la empresa);
 //   - es el ÚNICO miembro activo de la empresa;
@@ -47,13 +52,36 @@ export async function repairLandingProvenance(redis: Redis, db: any, sub: string
   if (!org || org.active === false || typeof org.name !== 'string') return { repaired: false, reason: 'ORGANIZATION_UNAVAILABLE' };
   if (org.stripe_live_subscription_id || org.stripe_live_customer_id) return { repaired: false, reason: 'ALREADY_LIVE' };
 
+  // Puede haber equipo (dispatchers, miembros), pero un solo dueño activo: el que paga.
   const members = (await db.OrganizationMember.filter({ organization_id: org.id, active: true })) || [];
-  if (members.length !== 1 || members[0].id !== m.id) return { repaired: false, reason: 'OTHER_MEMBERS' };
+  const owners = members.filter((x: any) => x.role === 'owner');
+  if (owners.length !== 1 || owners[0].id !== m.id) return { repaired: false, reason: 'OTHER_OWNERS' };
+  if (typeof org.created_by_user === 'string' && typeof m.user_email === 'string'
+    && org.created_by_user.toLowerCase().trim() !== m.user_email.toLowerCase().trim()) return { repaired: false, reason: 'CREATOR_MISMATCH' };
+
+  // Cuenta de la app ya vinculada a esta membresía (base44_user_id escrito por el servidor):
+  // se registra el mismo vínculo que deja "Vincular mi cuenta", sin pisar uno distinto.
+  const native = safe(m.base44_user_id) ? m.base44_user_id : null;
+  const identityKey = `trucky:billing:identity:v1:${sub}`;
+  const nativeKey = native ? `trucky:billing:native:v1:${native}` : null;
+  if (native) {
+    const a = await redis(['GET', identityKey]);
+    const b = await redis(['GET', nativeKey]);
+    if ((a != null && a !== native) || (b != null && b !== sub)) return { repaired: false, reason: 'IDENTITY_CONFLICT' };
+  }
+  const vincular = async () => {
+    if (!native) return;
+    await redis(['SET', identityKey, native, 'NX']);
+    await redis(['SET', nativeKey, sub, 'NX']);
+  };
 
   const proofKey = `trucky:billing:member:v1:${org.id}:${sub}`;
   const enrollKey = `trucky:billing:enrollment:v1:org:${org.id}`;
   // Ya completa: nada que reparar.
-  if (await redis(['GET', proofKey]) && await redis(['GET', enrollKey])) return { repaired: false, reason: 'ALREADY_COMPLETE' };
+  if (await redis(['GET', proofKey]) && await redis(['GET', enrollKey])) {
+    await vincular();
+    return { repaired: false, reason: 'ALREADY_COMPLETE' };
+  }
 
   const hash = await creationHash(sub, org.name);
   const billingKey = `trucky:billing:create:v1:attempt:${hash}`;
@@ -63,13 +91,14 @@ export async function repairLandingProvenance(redis: Redis, db: any, sub: string
   // Evidencia válida: intento pendiente (aún sin empresa) o terminado en ESTA empresa.
   const billingOk = billingAttempt != null && (!isOrgId(billingAttempt) || billingAttempt === org.id);
   const demoOk = demoAttempt != null && (demoAttempt === 'pending' || demoAttempt === org.id);
-  if (!billingOk && !demoOk) return { repaired: false, reason: 'NO_LANDING_EVIDENCE' };
+  const origin = billingOk || demoOk ? 'landing_public_new' : 'verified_owner';
 
   const proof = { memberId: m.id, orgId: org.id, googleSub: sub, role: 'owner' };
-  const entry = { version: 1, orgId: org.id, memberId: m.id, googleSub: sub, role: 'owner', origin: 'landing_public_new' };
+  const entry = { version: 1, orgId: org.id, memberId: m.id, googleSub: sub, role: 'owner', origin };
   if (await redis(['EVAL', REGISTER_ENROLLMENT, '2', proofKey, enrollKey, JSON.stringify(proof), JSON.stringify(entry)]) !== 1) {
     return { repaired: false, reason: 'ENROLLMENT_CONFLICT' };
   }
-  if (billingAttempt != null) await redis(['SET', billingKey, org.id]);
+  if (billingAttempt != null && billingOk) await redis(['SET', billingKey, org.id]);
+  await vincular();
   return { repaired: true, org };
 }

@@ -35,10 +35,35 @@ Deno.test('también con la llave de creación del modo demo de la landing', asyn
   assertEquals((await repairLandingProvenance(s.redis, s.db, 'sub1')).repaired, true);
 });
 
-Deno.test('sin evidencia de la landing (empresa creada en la app) o con otros miembros → no se toca', async () => {
+// 17-dic-2026: cualquier dueño verificado puede pagar (decisión de producto).
+Deno.test('dueño verificado sin evidencia de la landing (empresa de la app) → se recupera como verified_owner y puede pagar', async () => {
   const s = setup();
-  assertEquals(await repairLandingProvenance(s.redis, s.db, 'sub1', ORG), { repaired: false, reason: 'NO_LANDING_EVIDENCE' });
-  const t = setup({ members: [{ id: 'mem_1' }, { id: 'mem_2' }] });
-  t.kv.set(`trucky:billing:create:v1:attempt:${await creationHash('sub1', 'Mi Empresa')}`, 'x');
-  assertEquals((await repairLandingProvenance(t.redis, t.db, 'sub1', ORG)).repaired, false);
+  assertEquals((await repairLandingProvenance(s.redis, s.db, 'sub1', ORG)).repaired, true);
+  assertEquals(JSON.parse(s.kv.get(`trucky:billing:enrollment:v1:org:${ORG}`)!).origin, 'verified_owner');
+  assertEquals(await publicLandingAccount(s.redis, s.org, s.member, async () => [s.member]), true);
+});
+
+Deno.test('con equipo pero un solo dueño → se recupera', async () => {
+  const s = setup({ members: [{ id: 'mem_1', role: 'owner' }, { id: 'mem_2', role: 'member' }] });
+  assertEquals((await repairLandingProvenance(s.redis, s.db, 'sub1', ORG)).repaired, true);
+});
+
+Deno.test('otro dueño activo, empresa creada por otra cuenta o ya pagada → no se toca', async () => {
+  const dos = setup({ members: [{ id: 'mem_1', role: 'owner' }, { id: 'mem_2', role: 'owner' }] });
+  assertEquals(await repairLandingProvenance(dos.redis, dos.db, 'sub1', ORG), { repaired: false, reason: 'OTHER_OWNERS' });
+  const otro = setup({ org: { created_by_user: 'otra@x.com' }, member: { user_email: 'yo@x.com' } });
+  assertEquals(await repairLandingProvenance(otro.redis, otro.db, 'sub1', ORG), { repaired: false, reason: 'CREATOR_MISMATCH' });
+  const pagada = setup({ org: { stripe_live_customer_id: 'cus_1' } });
+  assertEquals(await repairLandingProvenance(pagada.redis, pagada.db, 'sub1', ORG), { repaired: false, reason: 'ALREADY_LIVE' });
+});
+
+Deno.test('cuenta de la app ya vinculada: registra el vínculo y no pisa uno distinto', async () => {
+  const s = setup({ member: { base44_user_id: 'usr_1' } });
+  assertEquals((await repairLandingProvenance(s.redis, s.db, 'sub1', ORG)).repaired, true);
+  assertEquals(s.kv.get('trucky:billing:identity:v1:sub1'), 'usr_1');
+  assertEquals(s.kv.get('trucky:billing:native:v1:usr_1'), 'sub1');
+  const c = setup({ member: { base44_user_id: 'usr_1' } });
+  c.kv.set('trucky:billing:identity:v1:sub1', 'usr_otro');
+  assertEquals(await repairLandingProvenance(c.redis, c.db, 'sub1', ORG), { repaired: false, reason: 'IDENTITY_CONFLICT' });
+  assertEquals(c.kv.has(`trucky:billing:member:v1:${ORG}:sub1`), false);
 });
