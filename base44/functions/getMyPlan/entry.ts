@@ -24,6 +24,13 @@ export default async function getMyPlan(req:Request,_ctx:unknown){
  }
  try{const client=createClientFromRequest(req),user=await client.auth.me();if(!user?.id)return reply({code:'NATIVE_SESSION_REQUIRED'},401);
   const auto=await autoLinkPublicRuntime(client,user);
-  return reply(await withCheckoutPending(client,user,await livePlanForUser(client,user,{fresh:auto.linked===true})));
- }catch{return reply({managed:true,allowed:false,code:'ENTITLEMENT_UNAVAILABLE'},503);}
+  // Diagnóstico: por qué se vinculó o no la cuenta con su empresa pagada (solo códigos, sin datos personales).
+  if(auto.linked!==true)console.warn('[getMyPlan]',JSON.stringify({link:auto.code}));
+  const plan=await livePlanForUser(client,user,{fresh:auto.linked===true});
+  if(plan?.managed===true&&plan?.allowed!==true)console.warn('[getMyPlan]',JSON.stringify({plan:plan.code}));
+  return reply(await withCheckoutPending(client,user,plan));
+ }catch(error){
+  console.warn('[getMyPlan]',JSON.stringify({code:'ENTITLEMENT_UNAVAILABLE',reason:error instanceof Error?error.message.slice(0,80):'unknown'}));
+  return reply({managed:true,allowed:false,code:'ENTITLEMENT_UNAVAILABLE'},503);
+ }
 }
