@@ -74,7 +74,7 @@ export async function ensureUserOrganization(req:Request,deps?:{user:any;db:any;
     const db = deps?.db??base44!.asServiceRole.entities;
     const email: string = user.email;
 
-    const auto=Deno.env.get('BILLING_IDENTITY_LINK_ENABLED')==='true'?await autoLinkPublicAccount(user,{redis:readRedis,members:q=>db.OrganizationMember.filter(q),orgs:q=>db.Organization.filter(q),update:(q,f)=>db.OrganizationMember.updateMany(q,{$set:f})}):{linked:false,organization_id:undefined};
+    const auto=Deno.env.get('BILLING_IDENTITY_LINK_ENABLED')==='true'?await autoLinkPublicAccount(user,{redis:readRedis,members:q=>db.OrganizationMember.filter(q),orgs:q=>db.Organization.filter(q),update:(q,f)=>db.OrganizationMember.updateMany(q,{$set:f}),disableOrg:id=>db.Organization.update(id,{active:false})}):{linked:false,organization_id:undefined};
     if(auto.linked){const linked=(await db.Organization.filter({id:auto.organization_id}))[0];return json({status:'existing',org_id:linked.id,name:linked.name});}
 
     // 1) Organización existente del usuario (idempotente: nunca crea una segunda).

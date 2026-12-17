@@ -37,9 +37,14 @@ Deno.test('demo → pago: demo vencido o cancelado también puede', async () => 
   assertEquals((await demoSelfUpgrade(setup({ org: { subscription_status: 'canceled' } }).redis, setup({ org: { subscription_status: 'canceled' } }).db, me)).ok, true);
 });
 
-Deno.test('demo → pago: NO si hay otros miembros, otro creador, otra cuenta de Google o ya está pagada', async () => {
-  const otros = setup({ members: [{ id: 'mem1' }, { id: 'mem2' }] });
-  assertEquals(await demoSelfUpgrade(otros.redis, otros.db, me), { ok: false, reason: 'OTHER_MEMBERS' });
+Deno.test('demo → pago: con equipo pero un solo dueño también puede (17-dic-2026)', async () => {
+  const s = setup({ members: [{ id: 'mem1', role: 'owner' }, { id: 'mem2', role: 'member' }] });
+  assertEquals((await demoSelfUpgrade(s.redis, s.db, me)).ok, true);
+});
+
+Deno.test('demo → pago: NO si hay otro dueño, otro creador, otra cuenta de Google o ya está pagada', async () => {
+  const otros = setup({ members: [{ id: 'mem1', role: 'owner' }, { id: 'mem2', role: 'owner' }] });
+  assertEquals(await demoSelfUpgrade(otros.redis, otros.db, me), { ok: false, reason: 'OTHER_OWNERS' });
   const creador = setup({ org: { created_by_user: 'jefe@x.com' } });
   assertEquals(await demoSelfUpgrade(creador.redis, creador.db, me), { ok: false, reason: 'NOT_CREATOR' });
   const google = setup({ member: { google_sub: 'otra' } });

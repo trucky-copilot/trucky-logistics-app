@@ -1,6 +1,7 @@
 import {publicLandingAccount,landingOriginEvidence,safeId,type Redis} from './publicLandingAccount.ts';
 import {conditionalIdentityWrite} from './publicMemberWrite.ts';
-export interface Deps {redis:Redis;members:(q:any)=>Promise<any[]>;orgs:(q:any)=>Promise<any[]>;update:(q:any,f:any)=>Promise<any>}
+import {releaseDuplicates} from './duplicateAccounts.ts';
+export interface Deps {redis:Redis;members:(q:any)=>Promise<any[]>;orgs:(q:any)=>Promise<any[]>;update:(q:any,f:any)=>Promise<any>;disableOrg?:(id:string)=>Promise<any>}
 export const AUTO_BIND_PUBLIC=`
 local entry=redis.call('GET',KEYS[3])
 local proof=redis.call('GET',KEYS[4])
@@ -16,6 +17,9 @@ export async function autoLinkPublicAccount(user:any,d:Deps){
  // Platform auth.me() system field, never request body or editable user profile.
  if(user.is_verified!==true||user.disabled===true||user.is_service===true)return {code:'NATIVE_VERIFIED_EMAIL_REQUIRED',linked:false};
  const email=user.email.toLowerCase().trim();
+ // Plan B: correo con más de una empresa → se queda la que tiene el pago real (shared/duplicateAccounts.ts).
+ const dup=await releaseDuplicates(email,d);
+ if(dup.code==='DUPLICATE_REQUIRES_REVIEW')return {code:'DUPLICATE_REQUIRES_REVIEW',linked:false};
  const members=await d.members({user_email:email,active:true});
  if(members.length!==1)return {code:'NO_UNIQUE_PUBLIC_ACCOUNT',linked:false};
  const m=members[0];

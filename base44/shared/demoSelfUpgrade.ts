@@ -3,7 +3,7 @@
 // landing con Google (correo verificado) y puede pagar SU empresa sin vinculación
 // previa, si y solo si:
 //   1) la empresa la creó ese mismo correo (created_by_user);
-//   2) ese correo es owner y es el ÚNICO miembro activo;
+//   2) ese correo es el ÚNICO dueño activo (puede tener equipo, 17-dic-2026);
 //   3) la membresía no tiene google_sub, o tiene el MISMO de esa cuenta de Google;
 //   4) no tiene suscripción activa (real ni de prueba).
 // Si se cumple, se guarda el google_sub y la procedencia en Redis con el origen
@@ -50,8 +50,10 @@ export async function demoSelfUpgrade(redis: Redis, db: any, identity: { sub: st
   if (PAID.has(org.subscription_status)) return { ok: false, reason: 'ALREADY_SUBSCRIBED' };
   if (org.stripe_live_subscription_id || org.stripe_live_customer_id || org.stripe_live_subscription_status) return { ok: false, reason: 'ALREADY_LIVE' };
 
+  // 17-dic-2026: puede tener equipo; basta con que sea el único dueño activo (cualquier dueño paga su plan).
   const members = (await db.OrganizationMember.filter({ organization_id: org.id, active: true })) || [];
-  if (members.length !== 1 || members[0].id !== m.id) return { ok: false, reason: 'OTHER_MEMBERS' };
+  const owners = members.filter((x: any) => x.role === 'owner');
+  if (owners.length !== 1 || owners[0].id !== m.id) return { ok: false, reason: 'OTHER_OWNERS' };
 
   const proofKey = `trucky:billing:member:v1:${org.id}:${identity.sub}`;
   const enrollKey = `trucky:billing:enrollment:v1:org:${org.id}`;
